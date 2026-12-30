@@ -1,0 +1,42 @@
+import type { Bar } from './types.ts';
+import { dateOrder, num, when, type Grid } from './importers.ts';
+import { MIN } from './time.ts';
+/** Order flow from executed trades. A print without a known side is never guessed silently: the method travels with the data. */
+export type Method = 'side' | 'quote' | 'tick' | 'bar';
+export const METHOD: Record<Method | 'estimate', { l: string; d: string }> = {
+  side: { l: 'Reported side', d: 'The source says for every trade whether the buyer or the seller was aggressive.' }, quote: { l: 'From bid and ask', d: 'Trades at the offer count as buying, trades at the bid as selling.' },
+  tick: { l: 'Side estimated from price changes', d: 'The source gives no side. A trade above the previous price counts as buying, below as selling. Usually close to real delta, not identical.' }, bar: { l: 'Totals per candle', d: 'Buying and selling volume per candle. Without prices there is no footprint.' },
+  estimate: { l: 'Rough estimate from candles', d: 'Volume split by where the candle closed inside its range. This is not order flow and can point the wrong way.' } };
+export type Print = { ts: number; p: number; q: number; side?: 1 | -1 | 0; bid?: number; ask?: number };
+export type Cell = { ts: number; price: number; bid: number; ask: number };
+/** Sums prints into minute and price cells. Pass the state on when prints arrive in pages. */
+export function cells(pr: Print[], into = new Map<string, Cell>(), st = { last: NaN, dir: 0 }): Map<string, Cell> {
+  for (const x of pr) { if (!(x.q > 0) || !Number.isFinite(x.p)) continue; let s = x.side || 0; if (!s && x.ask != null && x.p >= x.ask && x.ask > 0) s = 1; else if (!s && x.bid != null && x.bid > 0 && x.p <= x.bid) s = -1; if (x.p > st.last) st.dir = 1; else if (x.p < st.last) st.dir = -1; st.last = x.p; s ||= st.dir as 1;
+    const m = Math.floor(x.ts / MIN) * MIN, k = m + '|' + x.p, c = into.get(k) ?? into.set(k, { ts: m, price: x.p, bid: 0, ask: 0 }).get(k)!; if (s > 0) c.ask += x.q; else if (s < 0) c.bid += x.q; else { c.ask += x.q / 2; c.bid += x.q / 2; } } return into; }
+export type FlowBar = Bar & { delta: number; cum: number; vol: number; cells: Cell[]; est?: boolean };
+/** Candles joined with their order flow. Minutes without data keep delta null-like as est=false and vol 0 and are left out. */
+export function join(b: Bar[], c: Cell[]): FlowBar[] { const m = new Map<number, Cell[]>(); for (const x of c) (m.get(x.ts) ?? m.set(x.ts, []).get(x.ts)!).push(x); let cum = 0; return b.flatMap(x => { const l = m.get(x.t); if (!l) return []; const a = l.reduce((s, y) => s + y.ask, 0), z = l.reduce((s, y) => s + y.bid, 0); cum += a - z; return [{ ...x, delta: a - z, vol: a + z, cum, cells: l.sort((p, q) => q.price - p.price) }]; }); }
+export function estimate(b: Bar[]): FlowBar[] { let cum = 0; return b.map(x => { const r = x.h - x.l, d = r ? Math.round(x.v * (2 * (x.c - x.l) / r - 1)) : 0; cum += d; return { ...x, delta: d, vol: x.v, cum, cells: [], est: true }; }); }
+export type Mark = { i: number; ts: number; kind: 'absorption' | 'flip'; dir: 1 | -1; text: string };
+/** Absorption: heavy one-sided volume that price did not follow. Flip: clear selling followed by clear buying, or the reverse, with at least 15% of the volume on one side. dir says whom it favours. */
+export function marks(f: FlowBar[], n = 20): Mark[] {
+  const o: Mark[] = []; for (let i = 5; i < f.length; i++) { const w = f.slice(Math.max(0, i - n), i), ad = w.reduce((s, x) => s + Math.abs(x.delta), 0) / w.length, av = w.reduce((s, x) => s + x.vol, 0) / w.length, x = f[i]!, r = x.h - x.l || 1e-9, at = (x.c - x.l) / r, y = f[i - 1]!; if (!ad) continue;
+    if (Math.abs(x.delta) >= 1.5 * ad && x.vol >= 1.2 * av) { if (x.delta < 0 && x.c >= x.o && at >= .5) o.push({ i, ts: x.t, kind: 'absorption', dir: 1, text: `Heavy selling (${Math.round(x.delta)}) did not push price down` }); else if (x.delta > 0 && x.c <= x.o && at <= .5) o.push({ i, ts: x.t, kind: 'absorption', dir: -1, text: `Heavy buying (+${Math.round(x.delta)}) did not push price up` }); }
+    if (Math.sign(x.delta) !== Math.sign(y.delta) && Math.abs(x.delta) >= ad && Math.abs(y.delta) >= .5 * ad && Math.abs(x.delta) >= .15 * x.vol) o.push({ i, ts: x.t, kind: 'flip', dir: x.delta > 0 ? 1 : -1, text: x.delta > 0 ? 'Delta turned from selling to buying' : 'Delta turned from buying to selling' }); }
+  return o; }
+/** What was known at the entry: only candles that had closed. Positive values support the trade direction. */
+export function atEntry(f: FlowBar[], ts: number, dir: 1 | -1, back = 5): { delta: number; share: number; support: Mark[]; against: Mark[] } | null { const k = f.filter(x => x.t + MIN <= ts), w = k.slice(-back); if (w.length < 3 || ts - w.at(-1)!.t > 5 * MIN) return null; const d = w.reduce((s, x) => s + x.delta, 0) * dir, v = w.reduce((s, x) => s + x.vol, 0), m = marks(k).filter(x => x.i >= k.length - back); return { delta: d, share: v ? d / v : 0, support: m.filter(x => x.dir === dir), against: m.filter(x => x.dir !== dir) }; }
+// ---- Files ----
+const H = (s: string): string => s.toLowerCase().replace(/[^a-z]/g, ''), NAMES: Record<string, string[]> = { dt: ['datetime', 'timestamp', 'time', 'date'], price: ['price', 'last', 'lastprice', 'tradeprice', 'close'], size: ['size', 'volume', 'qty', 'quantity', 'lastsize', 'vol'], side: ['side', 'aggressor', 'aggressorside', 'buysell', 'takerside', 'direction'], bid: ['bid', 'bidprice'], ask: ['ask', 'askprice', 'offer'], bv: ['bidvolume', 'bidvol', 'sellvolume', 'volumeatbid'], av: ['askvolume', 'askvol', 'buyvolume', 'volumeatask'] };
+export type Parsed = { prints: Print[]; cells: Cell[]; method: Method; errors: number };
+/** Reads files with clear column names only: time, price and size, plus side, bid and ask, or bid and ask volume. Anything else is refused. */
+export function parseFlow(g: Grid, tz: string): Parsed {
+  const h = (g[0] ?? []).map(H), at = (k: string): number => { for (const n of NAMES[k]!) { const i = h.indexOf(n); if (i >= 0) return i; } return -1; }, d = h.indexOf('date'), t = h.indexOf('time'), dt = at('dt'), pr = at('price'), sz = at('size'), sd = at('side'), bi = at('bid'), as = at('ask'), bv = at('bv'), av = at('av'), rows = g.slice(1).filter(r => r.some(x => x));
+  if (dt < 0 || pr < 0 || (sz < 0 && (bv < 0 || av < 0))) throw Error('The file needs columns for time, price and size, or time, price, bid volume and ask volume'); const T = (r: string[]): string => d >= 0 && t >= 0 && d !== t ? `${r[d]} ${r[t]}` : r[dt] ?? '', ord = dateOrder(rows.slice(0, 500).map(T)); let errors = 0;
+  const ts = (r: string[]): number | null => { const s = T(r).trim(); if (/^\d{19}$/.test(s)) return Math.floor(+s / 1e6); if (/^\d{16}$/.test(s)) return Math.floor(+s / 1e3); if (/^\d{13}$/.test(s)) return +s; if (/^\d{10}$/.test(s)) return +s * 1000; return when(s, tz, ord); };
+  if (bv >= 0 && av >= 0) { const m = new Map<string, Cell>(), seen = new Map<number, Set<number>>(); for (const r of rows) { const x = ts(r), p = num(r[pr]), b = num(r[bv]), a = num(r[av]); if (x == null || p == null || b == null || a == null) { errors++; continue; } const k = Math.floor(x / MIN) * MIN, c = m.get(k + '|' + p) ?? m.set(k + '|' + p, { ts: k, price: p, bid: 0, ask: 0 }).get(k + '|' + p)!; c.bid += b; c.ask += a; (seen.get(k) ?? seen.set(k, new Set()).get(k)!).add(p); } const many = [...seen.values()].filter(s => s.size > 1).length > seen.size * .3; return { prints: [], cells: [...m.values()], method: many ? 'side' : 'bar', errors }; }
+  const S = (v: string): 1 | -1 | 0 => /^(b|buy|1|ask)$/i.test(v.trim()) ? 1 : /^(s|sell|-1|bid)$/i.test(v.trim()) ? -1 : 0, prints: Print[] = [], odd = sd >= 0 && rows.slice(0, 5000).some(r => /^a$/i.test((r[sd] ?? '').trim())); // a single A means opposite things in different exports, so such a column is ignored
+  let known = 0;
+  for (const r of rows) { const x = ts(r), p = num(r[pr]), q = num(r[sz]); if (x == null || p == null || q == null) { errors++; continue; } const s = sd >= 0 && !odd ? S(r[sd] ?? '') : 0, b = bi >= 0 ? num(r[bi]) ?? undefined : undefined, a = as >= 0 ? num(r[as]) ?? undefined : undefined; if (s || (b != null && a != null && (p >= a || p <= b))) known++; prints.push({ ts: x, p, q, side: s, bid: b, ask: a }); }
+  prints.sort((a, b) => a.ts - b.ts); return { prints, cells: [...cells(prints).values()], method: known < prints.length * .8 ? 'tick' : sd >= 0 && !odd ? 'side' : 'quote', errors };
+}

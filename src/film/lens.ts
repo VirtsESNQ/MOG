@@ -1,0 +1,27 @@
+/** Everything the lens does to a finished picture: signs instead of pixels, bent glass, colour fringes, zoom blur, inverted light, grain. One shader, one pass. */
+export type Fx = { glyph: number; cell: number; bend: number; split: number; zoom: number; invert: number; flash: number; grain: number; dark: number; glow: number; spin: number };
+export const calm = (): Fx => ({ glyph: 0, cell: 22, bend: 0, split: .0012, zoom: 0, invert: 0, flash: 0, grain: .035, dark: .35, glow: .35, spin: 0 });
+const VS = `#version 300 es
+in vec2 p;out vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const FS = `#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D T,G;uniform vec2 S;uniform float t,glyph,cell,bend,split,zoom,invert,flash,grain,dark,glow,spin;
+float h(vec2 a){a=fract(a*vec2(123.34,456.21));a+=dot(a,a+45.32);return fract(a.x*a.y);}
+vec2 glass(vec2 u){vec2 c=u-.5;float k=S.x/S.y;c.x*=k;float r=dot(c,c);c*=1.+bend*(r*1.6-.12);float a=spin*r*2.;c=mat2(cos(a),-sin(a),sin(a),cos(a))*c;c.x/=k;return c+.5;}
+vec3 px(vec2 u,float l){if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec3(0.);return textureLod(T,u,l).rgb;}
+vec3 look(vec2 u){vec2 d=(u-.5)*split*(1.+zoom*8.);if(zoom<.004)return vec3(px(u+d,0.).r,px(u,0.).g,px(u-d,0.).b);vec3 s=vec3(0.);float j=h(v*S+t);for(int i=0;i<12;i++){float k=1.-zoom*(float(i)+j)/12.;vec2 q=(u-.5)*k+.5;s+=vec3(px(q+d,0.).r,px(q,0.).g,px(q-d,0.).b);}return s/12.;}
+void main(){vec2 u=glass(vec2(v.x,1.-v.y));vec3 c=look(u);
+if(glyph>.001){vec2 g=u*S/cell,id=floor(g),f=fract(g);float n=h(id+3.1),on=step(n,glyph*1.02);vec3 m=px((id+.5)*cell/S,log2(cell)-1.);float l=clamp(dot(m,vec3(.3,.59,.11))*1.25,0.,1.);float k=min(7.,floor(l*7.6+(n-.5)*.9*step(.03,l)));k=max(k,0.);float a=texture(G,vec2((k+clamp(f.x,.02,.98))/8.,f.y)).r;vec3 q=m/max(.001,max(m.r,max(m.g,m.b)));vec3 lit=mix(q,vec3(1.),.25)*(.35+.9*l)*step(.02,l);c=mix(c,lit*a+m*.1,on);}
+if(glow>.001){vec3 b=px(u,4.)*.5+px(u,6.)*.5;c+=b*b*glow;}
+float r=length((v-.5)*vec2(1.,.9));c*=1.-dark*smoothstep(.35,.85,r);c=mix(c,1.-c,invert);c+=flash;c+=(h(v*S+fract(t)*61.)-.5)*grain;o=vec4(clamp(c,0.,1.),1.);}`;
+/** Eight signs from empty to full, the brighter the denser. */
+function signs(): HTMLCanvasElement { const c = document.createElement('canvas'), N = 64; c.width = N * 8; c.height = N; const g = c.getContext('2d')!; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, N); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 7; const at = (i: number, f: () => void): void => { g.save(); g.beginPath(); g.rect(i * N, 0, N, N); g.clip(); g.translate(i * N, 0); g.beginPath(); f(); g.restore(); }, line = (...p: number[]): void => { for (let i = 0; i < p.length; i += 4) { g.moveTo(p[i]!, p[i + 1]!); g.lineTo(p[i + 2]!, p[i + 3]!); } g.stroke(); };
+  at(1, () => { g.arc(32, 32, 6, 0, 7); g.fill(); }); at(2, () => line(12, 52, 52, 12)); at(3, () => line(14, 14, 50, 50, 50, 14, 14, 50)); at(4, () => { g.arc(32, 32, 20, 0, 7); g.stroke(); }); at(5, () => { g.strokeRect(9, 9, 46, 46); line(9, 55, 55, 9); }); at(6, () => { g.strokeRect(9, 9, 46, 46); g.lineWidth = 9; line(9, 9, 55, 55, 55, 9, 9, 55); }); at(7, () => { g.fillRect(4, 4, 56, 56); g.fillStyle = '#000'; g.arc(32, 32, 6, 0, 7); g.fill(); }); return c; }
+export type Lens = { canvas: HTMLCanvasElement; draw: (src: HTMLCanvasElement, fx: Fx, t: number, k: number) => void; free: () => void };
+export function makeLens(canvas: HTMLCanvasElement): Lens {
+  const gl = canvas.getContext('webgl2', { alpha: false, preserveDrawingBuffer: true, antialias: false }); if (!gl) throw Error('This Mac could not start the graphics for the film');
+  const sh = (k: number, s: string): WebGLShader => { const x = gl.createShader(k)!; gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x) ?? 'shader'); return x; }, P = gl.createProgram()!; gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(P); gl.useProgram(P);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const a = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  const tex = (unit: number, filter: number): WebGLTexture => { const x = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, x); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); return x; }, U = (n: string): WebGLUniformLocation | null => gl.getUniformLocation(P, n);
+  tex(1, gl.LINEAR); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, signs()); tex(0, gl.LINEAR_MIPMAP_LINEAR); gl.uniform1i(U('T'), 0); gl.uniform1i(U('G'), 1);
+  return { canvas, free: () => gl.getExtension('WEBGL_lose_context')?.loseContext(), draw(src, fx, t, k) { gl.viewport(0, 0, canvas.width, canvas.height); gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); gl.uniform2f(U('S'), canvas.width, canvas.height); gl.uniform1f(U('t'), t); for (const [n, x] of Object.entries(fx)) gl.uniform1f(U(n), n === 'cell' ? x * k : x); gl.drawArrays(gl.TRIANGLES, 0, 3); } };
+}

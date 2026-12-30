@@ -1,0 +1,7 @@
+# The finished app is built on the Mac. Netlify only serves it and runs the mailbox.
+[build]
+  publish = "dist"
+  command = ""
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"

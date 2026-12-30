@@ -1,0 +1,11 @@
+import { describe, expect, test } from 'vitest';
+import { FRAMES, even, figure, paint, palette, stillOf, tones, type Mode } from '../src/ui/figure.ts';
+import { LEVELS, MOODS, lookOf, type Look } from '../src/ui/moods.tsx';
+import { AIM, NO, OUT, WELL, YES } from '../src/ui/closing.ts';
+const all: [string, Look][] = [...Object.entries(MOODS), ...Object.entries(LEVELS).flatMap(([k, l]) => l.looks.map((x, i): [string, Look] => [k + (i + 1), x])), ...WELL, ...OUT, ...Object.entries(AIM), ['yes', YES], ['no', NO], ['unknown', lookOf('Something new')], ['empty', { c: 'var(--line2)', eyes: 'dot', mouth: 'flat' }]];
+const N = 112, filled = (t: Uint8Array): number => t.reduce((n, x) => n + (x ? 1 : 0), 0);
+describe('candle figures', () => {
+  test('every look is drawn, inside its square, large and small', () => { for (const [n, l] of all) for (const plain of [false, true]) { const f = figure(l, N, stillOf(l), plain), t = tones(f, N); expect(filled(t), n).toBeGreaterThan(N * N * .1); expect(filled(t), n).toBeLessThan(N * N * .7); let edge = 0; for (let i = 0; i < N; i++) edge += t[i * N]! + t[i * N + N - 1]! + t[(N - 1) * N + i]!; expect(edge, n).toBe(0); expect(f.mat.some(m => m === 1), n).toBe(true); } });
+  test('every look moves, and the loop closes without a jump', () => { for (const [n, l] of all) { const f = (i: number): Uint8Array => tones(figure(l, N, i), N), d = (a: Uint8Array, b: Uint8Array): number => a.reduce((s, x, i) => s + (x === b[i] ? 0 : 1), 0), a = f(0); expect(d(a, f(15)), n).toBeGreaterThan(100); expect(d(a, f(FRAMES)), n).toBeLessThan(N * N * .004); expect(f(7), n).toEqual(f(7)); } });
+  test('each look has colours for dark, light and film, and empty cells stay clear', () => { for (const [n, l] of all) for (const m of ['dark', 'light', 'film'] as Mode[]) { const p = palette(l, m); expect(p.length, n).toBe(18); expect(p.flat().every(v => v >= 0 && v <= 255), n).toBe(true); const f = figure(l, 40, 0, true, m === 'light'), o = new Uint8ClampedArray(6400), q = new Uint8ClampedArray(6400); paint(o, tones(f, 40), p); even(q, f, p); for (let i = 0; i < 1600; i++) { const v = f.lum[i] ? 255 : 0; if (o[i * 4 + 3] !== v || q[i * 4 + 3] !== v) throw new Error(n + ' ' + i); } } });
+});

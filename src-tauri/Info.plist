@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>NSDownloadsFolderUsageDescription</key><string>MOG looks for new Tradovate Performance files, only if you turn this on.</string><key>NSFileProviderDomainUsageDescription</key><string>MOG saves copies of your journal in your own cloud folder, only if you turn this on.</string></dict></plist>

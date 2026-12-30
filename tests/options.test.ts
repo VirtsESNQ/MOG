@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest';
+import { addBars, bookAt, chain, closeFlow, gammaAt, hedge, levelsFor, moments, profile, symbol, type Snap } from '../src/core/options.ts';
+import { netGamma, type Series } from '../src/core/daydata.ts';
+import { NY, zoned } from '../src/core/time.ts';
+const rows = (c: (k: number) => number, p: (k: number) => number): Series[] => Array.from({ length: 241 }, (_, i) => 22000 + i * 25).map(strike => ({ day: '2027-01-08', strike, call: c(strike), put: p(strike) }));
+describe('options', () => {
+  const l = rows(k => k === 25500 ? 9000 : k > 25000 ? 200 : 20, k => k === 24500 ? 9000 : k < 25000 ? 200 : 20), p = profile(l, '2026-12-28', 25000, .2)!;
+  it('agrees with the daily value and finds walls and flip', () => { expect(gammaAt(p, 25000)! * 1e6).toBeCloseTo(netGamma(l, '2026-12-28', 25000, .2)!.gex, -6); expect(p.call).toBe(25500); expect(p.put).toBe(24500); expect(Math.abs(p.flip! - 25000)).toBeLessThan(150); expect(gammaAt(p, 40000)).toBeNull(); expect(profile(l.slice(0, 5), '2026-12-28', 25000, .2)).toBeNull(); });
+  it('hedges against the move above the flip and with it below', () => { expect(hedge(p, 25500)!).toBeLessThan(0); expect(hedge(p, 24500)!).toBeGreaterThan(0); const g = { s: [], c: [[24900, 2500], [25100, 2500]] as [number, number][], flip: null, call: null, put: null }; expect(hedge(g, 25000)).toBeCloseTo(-200); });
+  it('never uses levels of the day itself', () => { const r = [{ day: '2026-12-21' }, { day: '2026-12-22' }]; expect(levelsFor(r, '2026-12-22')!.day).toBe('2026-12-21'); expect(levelsFor(r, '2027-01-05')).toBeNull(); });
+  it('names option contracts, at most 100 per request, over a weekend', () => { expect(symbol('2026-12-18', 'C', 612)).toBe('QQQ261218C00612000'); const c = chain('2026-12-18', 560, 640); expect(c).toHaveLength(2); expect(c[1]![0]).toMatch(/^QQQ261221/); expect(c.every(x => x.length <= 100)).toBe(true); });
+  it('adds up calls and puts in five minutes, regular hours only', () => { const o = { b: new Map(), k: new Map(), to: 0 }, at = (h: string): string => new Date(zoned('2026-12-22', h, NY)).toISOString(); addBars(o, { QQQ261222C00612000: [{ t: at('09:35'), v: 10, vw: 2 }, { t: at('08:00'), v: 99, vw: 2 }], QQQ261222P00610000: [{ t: at('09:35'), v: 5, vw: 1 }], AAPL261222C00100000: [{ t: at('09:35'), v: 5, vw: 1 }] }, '2026-12-22'); expect(closeFlow(o)).toMatchObject({ b: [[575, 2000, 500]], k: [[612, 10, 0], [610, 0, 5]] }); });
+  it('looks at the book around the trade, never after the entry', () => { const m = moments(1e12, 1e12 + 6e4); expect(m[0]).toBe(1e12 - 3e5); expect(m.length).toBeLessThanOrEqual(90); expect(moments(1e12, 1e12 + 9e7).length).toBeLessThanOrEqual(90); const s: Snap[] = [[1000, [[10, 30]], [[11, 10]]], [2000, [[10, 1]], [[11, 99]]]]; expect(bookAt(s, 1500)).toEqual({ bid: 30, ask: 10, share: .75 }); expect(bookAt(s, 500)).toBeNull(); });
+});

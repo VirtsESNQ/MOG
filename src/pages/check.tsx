@@ -1,0 +1,58 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check as Tick, Copy } from 'lucide-react';
+import type { Bar, Json, Trade } from '../core/types.ts';
+import { fromU } from '../core/money.ts';
+import { MIN } from '../core/time.ts';
+import { display } from '../core/importers.ts';
+import { loadBars, patchTrades } from '../lib/journal.ts';
+import { burst } from '../lib/db.ts';
+import { get, go, modal, setSetting, useStore } from '../lib/store.ts';
+import { play } from '../lib/sound.ts';
+import { day, pl, plural, tm, tone } from '../lib/format.ts';
+import { Btn, Empty, Modal, cx } from '../ui/kit.tsx';
+import { Candle, LEVELS, lookOf } from '../ui/moods.tsx';
+import { LV, felt } from '../ui/felt.tsx';
+import { NO, YES, topMistakes } from '../ui/closing.ts';
+/** Closed trades without a check, newest day first, in order within the day. */
+export const pending = (ts: Trade[], skip: string[]): Trade[] => ts.filter(t => t.status === 'closed' && !felt(t) && !skip.includes(t.id)).sort((a, b) => a.trading_date === b.trading_date ? a.entry_ts - b.entry_ts : a.trading_date < b.trading_date ? 1 : -1);
+export const usePending = (): number => { const ts = useStore(s => s.trades), k = useStore(s => s.s.checkSkip); return useMemo(() => pending(ts, k).length, [ts, k]); };
+export function CheckBtn({ brief }: { brief?: boolean }) { const n = usePending(); return n ? <Btn aria-label={brief ? `Quick check, ${n} trades` : undefined} onClick={() => modal('check')} tip="Tap through how you felt. A few seconds per trade." icon={<Candle look={lookOf('Excited')} h={20} />}>{brief ? n : `Quick check, ${n}`}</Btn> : null; }
+/** A small picture of the trade, so it is recognised at a glance. */
+export function Mini({ t }: { t: Trade }) {
+  const rev = useStore(s => s.dataRev), id = useRef(''), [b, sb] = useState<Bar[]>([]); useEffect(() => { let on = true; if (id.current !== t.id) { id.current = t.id; sb([]); } void loadBars(t.contract_id, t.entry_ts - 25 * MIN, (t.exit_ts ?? t.entry_ts) + 15 * MIN).then(x => on && sb(x)); return () => { on = false; }; }, [t.id, rev]);
+  if (b.length < 5) return <div className="h-24 flex items-center text-mute">{Date.now() - (t.exit_ts ?? t.entry_ts) < 864e5 && get().s.network ? 'The chart appears here about 12 minutes after the trade' : 'No candles for this trade yet'}</div>; const s = b.length > 90 ? b.filter((_, i) => i % Math.ceil(b.length / 90) === 0) : b, e = fromU(t.avg_entry_u), x1 = fromU(t.avg_exit_u!), hi = Math.max(e, x1, ...s.map(x => x.h)), lo = Math.min(e, x1, ...s.map(x => x.l)), W = 380, H = 96, w = W / s.length, y = (p: number): number => 4 + (hi - p) / (hi - lo || 1) * (H - 8), t0 = s[0]!.t, span = s.at(-1)!.t - t0 + MIN, x = (ts: number): number => (ts - t0) / span * W;
+  return <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Chart of this trade">{s.map((c, i) => <g key={c.t} stroke="var(--muted)" fill="var(--muted)" opacity={.75}><path d={`M${(i + .5) * w} ${y(c.h)}V${y(c.l)}`} /><rect x={i * w + w * .2} width={w * .6} y={y(Math.max(c.o, c.c))} height={Math.max(1, Math.abs(y(c.o) - y(c.c)))} stroke="none" /></g>)}<path d={`M${x(t.entry_ts)} ${y(e)}L${x(t.exit_ts!)} ${y(x1)}`} stroke={t.net_u < 0 ? '#E5484D' : '#3D8FD6'} strokeWidth={3} strokeLinecap="round" />{([[t.entry_ts, e, -1], [t.exit_ts!, x1, 1]] as const).map(([ts, p, d]) => <path key={d} d={`M${x(ts)} ${y(p)}l${d * 9} -5.500v11z`} fill={t.net_u < 0 ? '#FF6B6B' : '#6EE787'} stroke="var(--panel)" />)}</svg>;
+}
+export const Pick = ({ on, l, n, onClick, children }: { on?: boolean; l: string; n?: number; onClick: () => void; children: React.ReactNode }) => <button type="button" className="pick" data-on={!!on} aria-pressed={!!on} onClick={onClick}>{children}<span className="font-medium">{l}</span>{n != null && n < 10 && <kbd className="hint absolute left-2 top-1.5">{n}</kbd>}</button>;
+const STEPS = ['before', 'during', 'after', 'levels', 'plan', 'mistakes'] as const;
+/** What a trade already has, so the check goes on where it stopped. */
+const answers = (t: Trade): Json => Object.fromEntries([...(['emo_before', 'emo_during', 'emo_after', 'mistakes'] as const).filter(k => t[k].length).map(k => [k, t[k]] as const), ...[...LV, 'plan_followed' as const].filter(k => t[k] != null).map(k => [k, t[k]] as const)]);
+const has = (a: Json, k: (typeof STEPS)[number]): boolean => k === 'levels' ? LV.every(x => a[x] != null) : k === 'plan' ? a.plan_followed != null : k === 'mistakes' ? false : a['emo_' + k]?.length > 0;
+const gap = (a: Json, from: number): number => { let i = from; while (i < STEPS.length - 1 && has(a, STEPS[i]!)) i++; return i; };
+/** Without a trade it walks through everything that has no feelings yet. */
+export function CheckModal({ only }: { only?: string | null }) {
+  const labels = useStore(s => s.labels), deck = useRef(only ? get().trades.filter(x => x.id === only) : pending(get().trades, get().s.checkSkip)).current, [i, si] = useState(0), [first] = useState<Json>(() => only && deck[0] ? answers(deck[0]) : {}), [st, sst] = useState(() => gap(first, 0)), [a, sa] = useState<Json>(first), last = useRef<Json | null>(null), [done, sd] = useState<{ t: Trade; a: Json }[]>([]), lock = useRef(false), t = deck[i], step = STEPS[st]!;
+  const emo = labels.filter(x => x.kind === 'emotion' && !x.archived), top = topMistakes(labels), nameOf = (id?: string): string => labels.find(x => x.id === id)?.name ?? '';
+  /** Every tap is stored right away. All answers for one trade undo together. */
+  const now = (p: Json): void => { if (!t) return; burst.id = 'check' + t.id; try { void patchTrades([t.id], 'Quick check', () => p, true); } finally { burst.id = ''; } };
+  const save = async (tr: Trade, v: Json): Promise<void> => { if (!Object.keys(v).length) return; burst.id = 'check' + tr.id; let p; try { p = patchTrades([tr.id], 'Quick check', () => v, true); } finally { burst.id = ''; } await p; };
+  const finish = async (v: Json): Promise<void> => { if (!t || lock.current) return; lock.current = true; await save(t, v); last.current = v; sd(d => [...d, { t, a: v }]); sa({}); sst(0); si(i + 1); play('confirm'); lock.current = false; };
+  const next = (v: Json): void => { if (st === STEPS.length - 1) void finish(v); else { sa(v); sst(only ? gap(v, st + 1) : st + 1); } };
+  const tap = (p: Json): void => { play('toggle'); const v = { ...a, ...p }; sa(v); now(p); setTimeout(() => next(v), 170); };
+  const level = (k: string, n: number): void => { play('toggle'); const v = { ...a, [k]: n }; sa(v); now({ [k]: n }); if (LV.every(x => v[x] != null)) setTimeout(() => next(v), 260); };
+  const skipTrade = (): void => { if (!t) return; setSetting('checkSkip', [...get().s.checkSkip, t.id]); sa({}); sst(0); si(i + 1); }, close = (): void => { if (t) void save(t, a); modal(null); };
+  const back = (): void => { if (st) sst(st - 1); };
+  useEffect(() => { const k = (e: KeyboardEvent): void => { if (!t || e.metaKey || e.ctrlKey) return; if (e.key === 'Backspace') { e.preventDefault(); back(); return; } const n = +e.key; if (!(n >= 1)) return; if (st < 3 && emo[n - 1]) tap({ ['emo_' + step]: [emo[n - 1]!.id] }); else if (step === 'levels' && n <= 5) { const q = LV.find(x => a[x] == null); if (q) level(q, n); } else if (step === 'plan' && n <= 2) tap({ plan_followed: n === 1 ? 1 : 0 }); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
+  if (!deck.length) return <Modal title="Quick check" onClose={() => modal(null)}><Empty title="Every trade is checked" icon={<Candle look={lookOf('Calm')} />}>New trades show up here after an import.</Empty></Modal>;
+  if (!t) return <Modal title="Done" w={640} onClose={() => modal(null)} foot={<><Btn onClick={() => { modal(null); go('psychology'); }}>Open Psychology</Btn><Btn v="pri" onClick={() => modal(null)}>Close</Btn></>}>{done.length ? <><p className="text-ink2 mb-3">{plural(done.length, 'trade')} checked. This is how you went in, and what came out.</p><div className="grid grid-cols-5 gap-2">{done.slice(0, 20).map(({ t: x, a: v }) => <div key={x.id} className="tile border rounded-md p-2 flex flex-col items-center"><Candle look={lookOf(nameOf(v.emo_before?.[0]))} h={64} /><span className="hint">{day(x.trading_date)}</span><b className={tone(x.net_u)}>{pl(fromU(x.net_u))}</b></div>)}</div></> : <Empty spot title="Nothing recorded">You skipped these trades. You can still fill them in under Review.</Empty>}</Modal>;
+  const Q = { before: 'Before you clicked, you were…', during: 'While it was open…', after: 'And after the exit?', levels: 'How was your head?', plan: 'Did you follow your plan?', mistakes: 'Any of these guilty?' }[step];
+  return <Modal title="Quick check" w={900} onClose={close} foot={<><Btn v="gho" icon={<ArrowLeft size={14} />} disabled={!st} onClick={back}>Back</Btn>{last.current && <Btn v="gho" icon={<Copy size={14} />} onClick={() => void finish(last.current!)}>Same as last trade</Btn>}<span className="flex-1" /><Btn v="gho" onClick={skipTrade}>Skip this trade</Btn>{step === 'mistakes' ? <Btn v="pri" icon={<Tick size={14} />} onClick={() => void finish(a)}>{i === deck.length - 1 ? 'Finish' : 'Next trade'}</Btn> : <Btn onClick={() => next(a)}>Skip question</Btn>}</>}>
+    <div className="flex items-center gap-5 pb-3 border-b"><div className="w-48 shrink-0"><div className="hint">Trade {i + 1} of {deck.length}</div><div className={cx('num text-[24px]', tone(t.net_u))}>{pl(fromU(t.net_u))}</div><div>{display(t.contract_id)} {t.direction === 1 ? 'long' : 'short'}</div><div className="text-ink2">{day(t.trading_date)}, {tm(t.entry_ts, false)}</div></div><Mini t={t} /></div>
+    <div className="flex gap-1 mt-3" aria-hidden="true">{STEPS.map((s, k) => <span key={s} className="h-1 flex-1 -skew-x-12" style={{ background: k <= st ? 'var(--accent)' : 'var(--line2)' }} />)}</div>
+    <div key={i + step} className="fadein min-h-[330px]"><h2 className="text-[20px] mt-4 mb-3">{Q}</h2>
+      {st < 3 ? <div className="grid grid-cols-7 gap-2">{emo.map((e, n) => <Pick key={e.id} l={e.name} n={n + 1} on={a['emo_' + step]?.includes(e.id)} onClick={() => tap({ ['emo_' + step]: [e.id] })}><Candle look={lookOf(e.name)} /></Pick>)}</div>
+        : step === 'levels' ? <div className="space-y-1.5">{LV.map(k => { const L = LEVELS[k]!; return <div key={k} className="grid grid-cols-[110px_120px_repeat(5,1fr)_70px] gap-2 items-center"><b>{L.ask}</b><span className="hint text-right">{L.ends[0]}</span>{L.looks.map((x, n) => <button key={n} type="button" className="pick py-1!" data-on={a[k] === n + 1} aria-label={`${L.ask} ${n + 1} of 5`} aria-pressed={a[k] === n + 1} onClick={() => level(k, n + 1)}><Candle look={x} h={62} /></button>)}<span className="hint">{L.ends[1]}</span></div>; })}</div>
+          : step === 'plan' ? <div className="grid grid-cols-2 gap-4 max-w-xl mx-auto pt-4"><Pick l="Yes, like a pro" n={1} on={a.plan_followed === 1} onClick={() => tap({ plan_followed: 1 })}><Candle look={YES} h={150} /></Pick><Pick l="Nope, I freestyled" n={2} on={a.plan_followed === 0} onClick={() => tap({ plan_followed: 0 })}><Candle look={NO} h={150} /></Pick></div>
+            : <div className="grid grid-cols-6 gap-2">{top.map(m => { const on = a.mistakes?.includes(m.id); return <Pick key={m.id} l={m.name} on={on} onClick={() => { play('toggle'); const p = { mistakes: on ? a.mistakes.filter((x: string) => x !== m.id) : [...(a.mistakes ?? []), m.id] }; sa({ ...a, ...p }); now(p); }}><Candle look={lookOf(m.name)} h={78} /></Pick>; })}<Pick l="Clean trade" onClick={() => void finish({ ...a, mistakes: [] })}><Candle look={lookOf('Calm')} h={78} /></Pick></div>}
+    </div></Modal>;
+}

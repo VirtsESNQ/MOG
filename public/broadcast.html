@@ -1,0 +1,40 @@
+<!doctype html>
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>body{margin:0;background:#05070c;color:white;font:28px system-ui}iframe{display:block;width:100vw;height:100vh;border:0}</style>
+<div id="player">Connecting to YouTube…</div>
+<script>
+const id = location.hash.slice(1)
+let player, ready=false, lastPosition=-1, stalled=0, started=false
+// A suspended WebView can resume with a frozen frame or at an old DVR position.
+// Re-resolve the channel if playback no longer advances.
+setInterval(()=>{
+  if(!ready || !started || document.hidden) return
+  const position=player.getCurrentTime()
+  if(position===lastPosition) {
+    if(++stalled>=3) report('ended')
+  } else stalled=0
+  lastPosition=position
+},10000)
+const report = state => parent.postMessage({broadcast:state}, '*')
+window.addEventListener('message', e => {
+  if (e.source !== parent || !ready || typeof e.data?.mute !== 'boolean') return
+  if (Number.isFinite(e.data.volume)) player.setVolume(e.data.volume)
+  if (e.data.mute) player.mute()
+  else player.unMute()
+  if (e.data.play) player.playVideo()
+})
+function onYouTubeIframeAPIReady(){
+  if(!/^[\w-]{11}$/.test(id)) return report('error')
+  player = new YT.Player('player', {
+    videoId:id, host:'https://www.youtube-nocookie.com',
+    playerVars:{playsinline:1,autoplay:1,mute:1, origin:location.origin, rel:0},
+    events:{
+      onReady(){ready=true; player.mute(); report('ready'); if(!started) player.playVideo()},
+      onStateChange(e){if(e.data===1){started=true;report('playing')} if(e.data===2&&started)report('paused'); if(e.data===0) report('ended')},
+      onAutoplayBlocked(){if(!started)report('blocked')},
+      onError(){report('error')}
+    }
+  })
+}
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>

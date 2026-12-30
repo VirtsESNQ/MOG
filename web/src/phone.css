@@ -1,0 +1,50 @@
+@import "../../src/app.css";
+:root{--fs:16px;--ctl:44px;--row:52px;--gap:20px}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+html,body,#root{height:auto;min-height:100%}
+body{overflow:auto;overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,select{cursor:pointer}
+.pad{padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+.screen{padding-top:calc(env(safe-area-inset-top) + 14px);padding-bottom:calc(env(safe-area-inset-bottom) + 92px);max-width:640px;margin:0 auto}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;padding-bottom:env(safe-area-inset-bottom);background:color-mix(in srgb,var(--bg2) 92%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+.tabs button{position:relative;flex:1;height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;color:var(--muted)}
+.tabs button[data-on=true]{color:var(--text);font-weight:600}
+.tabs button[data-on=true]::before{content:"";position:absolute;top:-1px;width:30px;height:3px;background:var(--accent);transform:skewX(-12deg)}
+.sheet{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;animation:up 240ms var(--ease)}.sheet:focus{outline:none}
+.sheet>.body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}.sheet .in{max-width:640px;margin:0 auto;padding-top:14px;padding-bottom:calc(env(safe-area-inset-bottom) + 28px)}
+.bar.top{padding-top:env(safe-area-inset-top);border-bottom:1px solid var(--line)}.bar.bot{padding-bottom:env(safe-area-inset-bottom);border-top:1px solid var(--line)}
+.bar>div{max-width:640px;margin:0 auto;height:52px;display:flex;align-items:center;gap:8px}.bar.bot>div{height:68px}
+.face{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;min-width:0;padding:8px 2px 7px;border-radius:var(--r3);border:1px solid var(--line);background:var(--panel);font-size:12.5px;line-height:1.25;text-align:center;transition:transform var(--t1) var(--ease)}
+.face:active{transform:scale(.95)}.face[data-on=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 20%,var(--panel));font-weight:600}
+.sum{display:flex;flex-direction:column;align-items:center;min-width:76px;max-width:120px;padding:6px 6px 4px;border-radius:var(--r3);font-size:13.5px;line-height:1.3;text-align:center}.sum span{color:var(--text2);font-size:12.5px}.sum:active{background:var(--hover)}@media (hover:hover){.sum:hover{background:var(--hover)}}
+.line{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;text-align:left;border-bottom:1px solid var(--line)}.line:active{background:var(--hover)}
+.cal{display:grid;grid-template-columns:repeat(5,1fr) .6fr;gap:4px}
+.cal>button,.cal>span{min-height:62px;border-radius:var(--r2);background:var(--bg2);padding:5px 6px;text-align:left;font-size:13px;color:var(--muted);display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+textarea.inp{min-height:88px;font-size:16px;padding:10px 12px}input.inp{font-size:16px;padding:0 12px}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+
+.main{container-type:inline-size}.brand{display:none}.scrim{display:none}
+.tt{width:100%;border-collapse:collapse}.tt th{font-weight:500;color:var(--muted);font-size:13px;text-align:right;padding:8px 10px;border-bottom:1px solid var(--line)}.tt td{text-align:right;padding:0 10px;height:46px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);white-space:nowrap}.tt .l{text-align:left}.tt tr[data-on=true] td{background:var(--hover)}.tt td button{height:44px}
+@container (min-width:700px){.cal>button,.cal>span{min-height:92px;padding:8px 10px;font-size:14px}}
+@media (hover:hover){.line:hover,.tt tbody tr:hover td{background:var(--hover)}.face:hover{border-color:var(--line2);background:var(--hover)}.face[data-on=true]:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 26%,var(--panel))}.cal>button:hover{outline:1px solid var(--line2)}.tabs button:hover{color:var(--text)}}
+.line[data-on=true]{background:var(--hover)}
+/* iPad: navigation on the left, details beside the list. */
+@media (min-width:760px){
+:root{--rail:84px;--side:0px;--panel-w:min(460px,52vw)}
+.tabs{top:0;right:auto;width:calc(var(--rail) + env(safe-area-inset-left));padding:calc(env(safe-area-inset-top) + 14px) 0 0 env(safe-area-inset-left);border-top:0;border-right:1px solid var(--line)}.tabs>div{flex-direction:column;margin:0;gap:4px}.tabs button{flex:none;height:64px}
+.tabs button[data-on=true]::before{top:18px;left:4px;width:3px;height:28px}
+.tabs>.brand{display:block;text-align:center;margin-bottom:20px}.line{padding:0 10px;margin:0 -10px;width:calc(100% + 20px)}.phone-brand{display:none}
+.screen{margin-left:calc(var(--rail) + env(safe-area-inset-left));max-width:none;padding:calc(env(safe-area-inset-top) + 20px) 28px 40px;transition:margin-right 200ms var(--ease)}.screen>.main{max-width:1080px;margin:0 auto}
+.sheet:not(.dialog){left:auto;width:var(--panel-w);background:var(--bg2);border-left:1px solid var(--line2);animation:side 200ms var(--ease)}
+.sheet.dialog{inset:auto;left:50%;top:50%;translate:-50% -50%;width:min(680px,calc(100vw - 48px));height:min(820px,calc(100dvh - 48px));border:1px solid var(--line2);border-radius:14px;overflow:hidden;z-index:41;background:var(--panel)}.scrim{display:block;position:fixed;inset:0;background:#06080bB0;z-index:40}
+.sheet.dialog .bar.top{padding-top:0}
+}
+/* Mac and iPad in landscape: the list makes room for the details. */
+@media (min-width:1000px){.split .screen{margin-right:var(--panel-w)}}
+@media (min-width:1180px){
+:root{--fs:15px;--ctl:38px;--rail:208px}
+.tabs button{flex-direction:row;justify-content:flex-start;height:40px;padding:0 16px;margin:0 10px;gap:12px;font-size:14.5px;border-radius:var(--r2)}.tabs button[data-on=true]{background:var(--hover)}.tabs button[data-on=true]::before{left:4px;top:11px;height:18px}
+.tabs>.brand{text-align:left;padding-left:26px}
+}
+@keyframes side{from{opacity:0;transform:translateX(24px)}}
+@media print{.tabs,.bar{display:none}}

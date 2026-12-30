@@ -1,0 +1,25 @@
+/* The Mac app is laid out like a trading screen: rounded panes with the same 8 px joint everywhere (--gap). Nothing floats except menus and dialogs.
+   Kept apart from app.css because the web version uses that file too. */
+:root{--rule:color-mix(in srgb,var(--text) 12%,var(--panel));--rule2:color-mix(in srgb,var(--text) 19%,transparent);--pane:var(--panel);--gap:8px;--r1:5px;--r2:7px;--r3:10px;--e1:none}
+:root[data-theme=light]{--rule:color-mix(in srgb,var(--text) 14%,var(--panel));--rule2:color-mix(in srgb,var(--text) 24%,transparent)}
+:root[data-scene]{--pane:color-mix(in srgb,var(--panel) 76%,transparent)}
+:root[data-scene=form]{--pane:color-mix(in srgb,var(--panel) 88%,transparent)}
+:root[data-scene=form] .chrome{background:color-mix(in srgb,var(--bg2) 70%,transparent)}
+:root[data-density=compact]{--gap:8px}
+@layer components{
+.panel{background:var(--pane);border:0;border-radius:12px;box-shadow:0 0 0 1px var(--rule)}
+.panel .panel{background:transparent}
+.panel>header h2{font-weight:500}
+.btn{border-color:var(--rule2);border-radius:var(--r2);background:var(--raise);box-shadow:none;font-weight:400}.btn:hover:not(:disabled){border-color:var(--rule2)}.btn:active:not(:disabled){transform:none;background:var(--line)}
+.btn.pri{font-weight:500;border-color:transparent}.btn.pri:active:not(:disabled){background:color-mix(in srgb,var(--accent) 86%,black)}
+.btn.gho{border-color:transparent;background:transparent}.btn.gho:hover:not(:disabled),.btn.gho[data-on=true]{background:color-mix(in srgb,var(--text) 9%,transparent)}
+.chrome .btn:not(.pri){border-color:transparent;background:transparent}.chrome .btn:not(.pri):hover:not(:disabled),.chrome .btn[data-state=open]{background:color-mix(in srgb,var(--text) 9%,transparent)}
+.inp{border-color:var(--rule2);background:color-mix(in srgb,var(--bg) 60%,transparent)}
+.seg{padding:0;border-color:var(--rule2);background:transparent;overflow:hidden}.seg button{height:calc(var(--ctl) - 2px);border-radius:0}.seg button+button{border-left:1px solid var(--rule)}.seg button[data-on=true]{background:color-mix(in srgb,var(--text) 13%,transparent);box-shadow:none}
+.pop,.dlg{border-color:var(--rule2)}.pop{box-shadow:0 8px 24px -6px #0007}.dlg{border-radius:14px;box-shadow:0 24px 64px -12px #0009}
+.tile{border-radius:8px;border-color:transparent;box-shadow:0 0 0 1px var(--rule)}.tile[class*=border-accent]{box-shadow:0 0 0 1px var(--rule),inset 0 0 0 1px var(--accent)}
+.pick{background:transparent}.t th{background:var(--panel)}
+.divide-stat>*{padding:0 16px;border-color:var(--rule)}
+.rail{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:100%;height:clamp(54px,calc((100vh - 128px)/6),74px);color:var(--text2);font-size:10.5px;line-height:14px;transition:background var(--t1),color var(--t1)}.rail:hover,.rail[aria-expanded=true]{background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text)}.rail:focus-visible{outline-offset:-3px}.rail[data-on=true]{color:var(--text);font-weight:500}.rail[data-on=true]::before{content:"";position:absolute;left:7px;top:calc(50% - 24px);height:24px;width:3px;background:var(--accent);transform:skewX(-12deg)}.rail .menu-art{margin:0}
+}
+@media print{.panel{background:none;box-shadow:0 0 0 1px var(--line)}}

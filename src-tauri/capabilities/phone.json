@@ -1,0 +1,1 @@
+{ "identifier": "phone", "platforms": ["iOS"], "windows": ["main"], "permissions": ["core:default", "notification:default"] }

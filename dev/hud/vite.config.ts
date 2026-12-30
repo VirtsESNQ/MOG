@@ -1,0 +1,5 @@
+import { defineConfig, type Plugin } from 'vite';
+import react from '@vitejs/plugin-react';
+/** Puts the whole test version into one file that opens with a double click: npx vite build --config dev/hud/vite.config.ts */
+const one = (): Plugin => ({ name: 'one-file', enforce: 'post', generateBundle(_, b) { const h = Object.values(b).find(x => x.fileName.endsWith('.html')); if (h?.type !== 'asset') return; let t = String(h.source); for (const [k, x] of Object.entries(b)) { if (x.type === 'chunk') t = t.replace(/<script type="module"[^>]*><\/script>/, '').replace('</body>', () => `<script type="module">${x.code.replaceAll('</script', '<\\/script')}</script></body>`); else if (k.endsWith('.css')) t = t.replace(/<link rel="stylesheet"[^>]*>/, () => `<style>${x.source}</style>`); if (x !== h) delete b[k]; } h.source = t; h.fileName = 'MOG-test-version.html'; } });
+export default defineConfig({ root: import.meta.dirname, plugins: [react(), one()], build: { target: 'safari16', outDir: '../../release/test-version', emptyOutDir: true, assetsInlineLimit: 1e8, modulePreload: false } });
