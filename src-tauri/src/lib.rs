@@ -309,7 +309,7 @@ fn restore(s: &App, path: String, password: Option<String>) -> R<Value> {
 fn move_data_dir(s: State<App>, parent: String) -> R<String> { move_dir(&s, parent) }
 fn move_dir(s: &App, parent: String) -> R<String> {
     let mut g = s.inner.lock().map_err(e)?; let to = PathBuf::from(&parent).join("MOG");
-    if cloud::synced(&to) { return Err("A journal that is open can be damaged in a synced folder. Keep it on this Mac and turn on Save to the cloud instead.".into()); }
+    if cloud::synced(&to) { return Err("A journal that is open can be damaged in a synced folder. Keep it on this computer and turn on Save to the cloud instead.".into()); }
     if to == g.dir { return Err("The journal is already stored there.".into()); }
     let existing = to.join("mog.sqlite").exists();
     if existing { check(&to.join("mog.sqlite"))?; } else {
@@ -556,7 +556,7 @@ pub(crate) mod tests {
         restore(&a, p, Some("pw".into())).unwrap(); assert_eq!(val(&a), "old"); assert!(d.join("Screenshots/a.png").exists());
         assert!(fs::read_dir(d.join("Backups")).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("before-restore"))); }
     #[test] fn a_damaged_backup_changes_nothing() { let d = tmp("x"); let a = app(&d); put(&a, "keep"); let f = d.join("bad.mogbackup"); fs::write(&f, b"not a backup").unwrap(); assert!(restore(&a, f.to_string_lossy().into(), None).is_err()); assert_eq!(val(&a), "keep"); }
-    #[test] fn moving_the_journal_keeps_data_and_the_original() { let d = tmp("mv"); let e = tmp("drive"); let a = app(&d); put(&a, "v"); move_dir(&a, e.to_string_lossy().into()).unwrap(); assert_eq!(val(&a), "v"); assert!(d.join("mog.sqlite").exists()); assert_eq!(configured_dir(&d), e.join("MOG")); fs::remove_dir_all(&e).unwrap(); assert!(open(&d, &configured_dir(&d)).is_err()); assert!(!e.exists()); }
+    #[test] fn moving_the_journal_keeps_data_and_the_original() { let d = tmp("mv"); let e = tmp("drive"); let a = app(&d); put(&a, "v"); move_dir(&a, e.to_string_lossy().into()).unwrap(); assert_eq!(val(&a), "v"); assert!(d.join("mog.sqlite").exists()); assert_eq!(configured_dir(&d), e.join("MOG")); drop(a); /* Windows keeps open files. */ fs::remove_dir_all(&e).unwrap(); assert!(open(&d, &configured_dir(&d)).is_err()); assert!(!e.exists()); }
     #[test] fn downloads_only_offers_performance_files() { assert!(is_performance("Performance.csv") && is_performance("Performance (2).csv")); for n in ["tax.csv", "Performance.pdf", "performance/../x.csv"] { assert!(!is_performance(n)); } }
     #[test] fn paths_cannot_escape() { assert!(inside(Path::new("/x"), "../a").is_err()); assert!(inside(Path::new("/x"), "/a").is_err()); assert!(inside(Path::new("/x"), "a/b").is_ok()); }
     #[test] fn raw_history_is_immutable() { let d = tmp("i"); let c = open(&d, &d).unwrap(); c.execute_batch("INSERT INTO imports VALUES('i','f','s','a','{}',NULL,1,1,0,0,'ok',0); INSERT INTO import_rows VALUES('r','i',1,'x',NULL)").unwrap(); assert!(c.execute("UPDATE import_rows SET raw='y'", []).is_err()); }
