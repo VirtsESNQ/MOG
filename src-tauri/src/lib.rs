@@ -7,6 +7,7 @@ use std::{fs, io::{Read, Write}, path::{Component, Path, PathBuf}, sync::Mutex, 
 use tauri::{Manager, State};
 #[cfg(target_os = "macos")]
 mod pointer;
+mod keys;
 mod mcp;
 mod cloud;
 mod icloud;
@@ -19,7 +20,14 @@ const DIRS: [&str; 12] = ["Songs", "MarketData", "Screenshots", "Attachments", "
 const MIGRATIONS: [&str; 6] = [include_str!("../../migrations/001_init.sql"), include_str!("../../migrations/002_seed.sql"), include_str!("../../migrations/003_flow.sql"), include_str!("../../migrations/004_gamma.sql"), include_str!("../../migrations/005_nasdaq.sql"), include_str!("../../migrations/006_options.sql")];
 const KEYCHAIN: &str = if cfg!(feature = "trial") { "com.mog.trial" } else { "com.mog.tradingjournal" };
 /// The trial build is a separate app on invented data. It never sees the real journal, its keys, Downloads or iCloud.
-const FOLDER: &str = if cfg!(feature = "trial") { "Library/Application Support/MOG Test" } else { "Library/Application Support/MOG" };
+const FOLDER: &str = if cfg!(feature = "trial") { "MOG Test" } else { "MOG" };
+/// The user's own folder. Windows calls it USERPROFILE.
+pub(crate) fn user_home() -> R<PathBuf> { std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).map_err(e) }
+/// Where the journal lives: Application Support on Apple systems, AppData on Windows.
+fn app_home() -> R<PathBuf> {
+    if cfg!(windows) { return std::env::var("APPDATA").map(|d| PathBuf::from(d).join(FOLDER)).map_err(e); }
+    user_home().map(|h| h.join(if cfg!(target_vendor = "apple") { "Library/Application Support" } else { ".local/share" }).join(FOLDER))
+}
 
 pub(crate) struct App { home: PathBuf, inner: Mutex<Inner>, saved: Mutex<Option<i64>> }
 struct Inner { dir: PathBuf, db: Option<Connection>, problem: Option<String> }
@@ -112,7 +120,7 @@ fn put_candles(s: State<App>, contract: String, rows: Vec<[f64; 6]>, src: i64) -
 fn app_info(s: State<App>) -> R<Value> {
     let mut g = s.inner.lock().map_err(e)?;
     if g.db.is_none() { match open(&s.home, &g.dir) { Ok(d) => { g.db = Some(d); g.problem = None } Err(x) => g.problem = Some(x) } }
-    Ok(json!({"dir": g.dir, "home": s.home, "problem": g.problem, "version": env!("CARGO_PKG_VERSION"), "external": g.dir != s.home, "exe": std::env::current_exe().ok(), "ios": cfg!(target_os = "ios")}))
+    Ok(json!({"dir": g.dir, "home": s.home, "problem": g.problem, "version": env!("CARGO_PKG_VERSION"), "external": g.dir != s.home, "exe": std::env::current_exe().ok(), "ios": cfg!(target_os = "ios"), "windows": cfg!(windows)}))
 }
 /// Resolve a journal-relative path and refuse anything that escapes the data directory.
 fn inside(dir: &Path, rel: &str) -> R<PathBuf> {
@@ -148,7 +156,7 @@ fn list_dir(s: State<App>, rel: String) -> R<Vec<Value>> {
     }
     Ok(out)
 }
-fn downloads() -> R<PathBuf> { if cfg!(feature = "trial") { return Err("Not available in the test version.".into()); } std::env::var("HOME").map(|h| PathBuf::from(h).join("Downloads")).map_err(e) }
+fn downloads() -> R<PathBuf> { if cfg!(feature = "trial") { return Err("Not available in the test version.".into()); } user_home().map(|h| h.join("Downloads")) }
 fn is_performance(n: &str) -> bool { let l = n.to_lowercase(); l.starts_with("performance") && l.ends_with(".csv") && !n.contains('/') }
 /// Tradovate Performance files in Downloads. Nothing else in that folder is reported or readable.
 #[tauri::command(async)]
@@ -170,8 +178,10 @@ fn reveal(s: State<App>, rel: Option<String>) -> R<()> {
 /// Finder on the Mac. On the iPhone the folder is visible in the Files app.
 #[cfg(target_os = "macos")]
 pub(crate) fn show(p: &Path) -> R<()> { std::process::Command::new("/usr/bin/open").arg(p).spawn().map(|_| ()).map_err(e) }
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn show(_: &Path) -> R<()> { Err("Only available on the Mac.".into()) }
+#[cfg(windows)]
+pub(crate) fn show(p: &Path) -> R<()> { std::process::Command::new("explorer").arg(p).spawn().map(|_| ()).map_err(e) }
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn show(_: &Path) -> R<()> { Err("Only available on a computer.".into()) }
 /// Sizes of stored images, or null for a file this device does not have.
 #[tauri::command(async)]
 fn file_sizes(s: State<App>, rels: Vec<String>) -> R<Vec<Option<u64>>> { let d = s.inner.lock().map_err(e)?.dir.clone(); rels.iter().map(|r| Ok(fs::metadata(inside(&d, r)?).ok().filter(|m| m.is_file()).map(|m| m.len()))).collect() }
@@ -182,12 +192,14 @@ fn storage(s: State<App>) -> R<Value> {
     Ok(json!({"database": fs::metadata(d.join("mog.sqlite")).map(|m| m.len()).unwrap_or(0), "screenshots": dir_size(&d.join("Screenshots")), "attachments": dir_size(&d.join("Attachments")), "backups": dir_size(&d.join("Backups")), "imports": dir_size(&d.join("Imports"))}))
 }
 
+/// Names inside a backup use / everywhere, so a copy from Windows opens on the Mac and the other way round.
+fn slashes(p: &Path) -> String { p.to_string_lossy().replace('\\', "/") }
 fn add_tree(z: &mut zip::ZipWriter<fs::File>, base: &Path, p: &Path, o: zip::write::FileOptions<()>) -> R<()> {
     if !p.exists() { return Ok(()); }
     for f in fs::read_dir(p).map_err(e)?.flatten() {
         let q = f.path();
         if q.is_dir() { add_tree(z, base, &q, o)?; continue; }
-        z.start_file(q.strip_prefix(base).map_err(e)?.to_string_lossy(), o).map_err(e)?;
+        z.start_file(slashes(q.strip_prefix(base).map_err(e)?), o).map_err(e)?;
         std::io::copy(&mut fs::File::open(&q).map_err(e)?, z).map_err(e)?;
     }
     Ok(())
@@ -218,7 +230,7 @@ fn pack(dir: &Path, tmp: &Path, out: &Path, reason: &str, password: Option<Strin
             for d in dirs { add_tree(&mut z, dir, &dir.join(d), base)?; }
         } else {
             let mut files = vec![(tmp.to_path_buf(), "mog.sqlite".to_string())];
-            fn walk(p: &Path, b: &Path, v: &mut Vec<(PathBuf, String)>) { if let Ok(r) = fs::read_dir(p) { for f in r.flatten() { let q = f.path(); if q.is_dir() { walk(&q, b, v) } else if let Ok(n) = q.strip_prefix(b) { v.push((q.clone(), n.to_string_lossy().into())) } } } }
+            fn walk(p: &Path, b: &Path, v: &mut Vec<(PathBuf, String)>) { if let Ok(r) = fs::read_dir(p) { for f in r.flatten() { let q = f.path(); if q.is_dir() { walk(&q, b, v) } else if let Ok(n) = q.strip_prefix(b) { v.push((q.clone(), slashes(n))) } } } }
             for d in dirs { walk(&dir.join(d), dir, &mut files); }
             for (p, n) in files {
                 z.start_file(n, base.with_aes_encryption(zip::AesMode::Aes256, &pw)).map_err(e)?;
@@ -313,11 +325,11 @@ fn move_dir(s: &App, parent: String) -> R<String> {
 }
 
 #[tauri::command(async)]
-fn secret_set(name: String, value: String) -> R<()> { security_framework::passwords::set_generic_password(KEYCHAIN, &name, value.trim().as_bytes()).map_err(e) }
+fn secret_set(name: String, value: String) -> R<()> { keys::set(KEYCHAIN, &name, value.trim().as_bytes()).map_err(e) }
 #[tauri::command(async)]
-fn secret_exists(name: String) -> bool { security_framework::passwords::get_generic_password(KEYCHAIN, &name).is_ok() }
+fn secret_exists(name: String) -> bool { keys::get(KEYCHAIN, &name).is_ok() }
 #[tauri::command(async)]
-fn secret_delete(name: String) -> R<()> { security_framework::passwords::delete_generic_password(KEYCHAIN, &name).map_err(e) }
+fn secret_delete(name: String) -> R<()> { keys::delete(KEYCHAIN, &name).map_err(e) }
 
 /// The only outbound client. Host is fixed, the key never reaches the interface, and each call is logged without it.
 #[tauri::command(async)]
@@ -325,7 +337,7 @@ fn massive_get(s: State<App>, path: String) -> R<Value> {
     let on = with_db(&s, |db, _| Ok(db.query_row("SELECT value FROM settings WHERE key='network'", [], |r| r.get::<_, String>(0)).map(|v| v == "true").unwrap_or(false)))?;
     if !on { return Err("Market data requests are turned off in Data Center.".into()); }
     if !path.starts_with("/futures/v1/") { return Err("Request not allowed".into()); }
-    let key = security_framework::passwords::get_generic_password(KEYCHAIN, "massive").map_err(|_| "No Massive API key is saved.".to_string())?;
+    let key = keys::get(KEYCHAIN, "massive").map_err(|_| "No Massive API key is saved.".to_string())?;
     let key = String::from_utf8(key).map_err(e)?;
     let url = format!("https://api.massive.com{path}");
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build().map_err(e)?;
@@ -408,7 +420,7 @@ fn openai(s: State<App>, path: String, body: Option<Value>) -> R<Value> {
     let on = with_db(&s, |db, _| Ok(setting_on(db, "openai")))?;
     if !on { return Err("Questions to OpenAI are turned off.".into()); }
     if !["models", "responses", "images/generations"].contains(&path.as_str()) { return Err("Request not allowed".into()); }
-    let key = String::from_utf8(security_framework::passwords::get_generic_password(KEYCHAIN, "openai").map_err(|_| "No OpenAI key is saved.".to_string())?).map_err(e)?;
+    let key = String::from_utf8(keys::get(KEYCHAIN, "openai").map_err(|_| "No OpenAI key is saved.".to_string())?).map_err(e)?;
     let url = format!("https://api.openai.com/v1/{path}");
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(300)).redirect(reqwest::redirect::Policy::none()).build().map_err(e)?;
     let req = match body { Some(b) if path != "models" => c.post(&url).header("content-type", "application/json").body(b.to_string()), _ => c.get(&url) }.bearer_auth(key.trim());
@@ -429,7 +441,7 @@ fn phone_url(site: &str, what: &str, v: Option<&str>, id: Option<&str>) -> Optio
 }
 /// The key for the phone. It is made in the app and kept in the Keychain.
 #[tauri::command(async)]
-fn phone_key() -> Option<String> { security_framework::passwords::get_generic_password(KEYCHAIN, "phone").ok().and_then(|b| String::from_utf8(b).ok()) }
+fn phone_key() -> Option<String> { keys::get(KEYCHAIN, "phone").ok().and_then(|b| String::from_utf8(b).ok()) }
 /// The mailbox for the phone on the user's own Netlify site. The body is already encrypted when it arrives here.
 #[tauri::command(async)]
 fn phone_sync(s: State<App>, method: String, what: String, token: String, body: Option<String>, v: Option<String>, id: Option<String>) -> R<Value> {
@@ -454,7 +466,7 @@ fn phone_sync(s: State<App>, method: String, what: String, token: String, body: 
 fn ollama(model: String, prompt: String) -> R<String> {
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(240)).no_proxy().build().map_err(e)?;
     let mut t = String::new();
-    c.post("http://127.0.0.1:11434/api/generate").body(json!({"model": model, "prompt": prompt, "stream": false}).to_string()).send().map_err(|_| "Ollama is not running on this Mac.".to_string())?.read_to_string(&mut t).map_err(e)?;
+    c.post("http://127.0.0.1:11434/api/generate").body(json!({"model": model, "prompt": prompt, "stream": false}).to_string()).send().map_err(|_| "Ollama is not running on this computer.".to_string())?.read_to_string(&mut t).map_err(e)?;
     let v: Value = serde_json::from_str(&t).map_err(e)?;
     v["response"].as_str().map(String::from).ok_or_else(|| v["error"].as_str().unwrap_or("No response").to_string())
 }
@@ -496,8 +508,7 @@ pub fn run() {
 }
 #[cfg(not(feature = "floor-check"))]
 fn journal_app() {
-    let home = PathBuf::from(std::env::var("HOME").expect("HOME")).join(FOLDER);
-    let home = std::env::var("MOG_HOME").map(PathBuf::from).unwrap_or(home);
+    let home = std::env::var("MOG_HOME").map(PathBuf::from).unwrap_or_else(|_| app_home().expect("the folder for app data"));
     if std::env::args().any(|a| a == "--mcp") { mcp::serve(&configured_dir(&home)); return; }
     #[cfg(feature = "probe")]
     if std::env::args().any(|a| a == "--icloud-probe") { icloud::probe(); return; }
@@ -507,7 +518,7 @@ fn journal_app() {
     let dir = configured_dir(&home);
     let (db, problem) = match open(&home, &dir) { Ok(d) => (Some(d), None), Err(x) => (None, Some(x)) };
     let b = tauri::Builder::default().plugin(tauri_plugin_notification::init());
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let b = b.plugin(tauri_plugin_dialog::init());
     b
         .manage(App { home, inner: Mutex::new(Inner { dir, db, problem }), saved: Mutex::new(None) })

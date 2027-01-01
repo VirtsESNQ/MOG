@@ -13,7 +13,7 @@ pub const FILES: [&str; 3] = ["Screenshots", "Attachments", "Imports/Processed"]
 
 struct Root { id: String, name: String, path: PathBuf }
 
-fn base() -> R<PathBuf> { if cfg!(feature = "trial") { return Ok("/nonexistent".into()); } std::env::var("MOG_CLOUD").or_else(|_| std::env::var("HOME")).map(PathBuf::from).map_err(e) }
+fn base() -> R<PathBuf> { if cfg!(feature = "trial") { return Ok("/nonexistent".into()); } std::env::var("MOG_CLOUD").map(PathBuf::from).or_else(|_| crate::user_home()) }
 fn roots(base: &Path) -> Vec<Root> {
     let mut v = vec![];
     let ic = base.join("Library/Mobile Documents/com~apple~CloudDocs");
@@ -27,7 +27,16 @@ fn roots(base: &Path) -> Vec<Root> {
         let Some(d) = ["My Drive", "Meine Ablage"].iter().map(|x| p.join(x)).find(|x| x.is_dir()) else { continue };
         v.push(Root { name: format!("Google Drive ({mail})"), id: n, path: d });
     }
+    #[cfg(windows)]
+    pc(base, &mut v);
     v
+}
+/// On Windows the same services use folders in the user folder, and Google Drive a drive letter of its own.
+#[cfg(windows)]
+fn pc(base: &Path, v: &mut Vec<Root>) {
+    for (id, name, dir) in [("icloud", "iCloud Drive", "iCloudDrive"), ("onedrive", "OneDrive", "OneDrive")] { let p = base.join(dir); if p.is_dir() && !v.iter().any(|r| r.id == id) { v.push(Root { id: id.into(), name: name.into(), path: p }); } }
+    if std::env::var("MOG_CLOUD").is_ok() || cfg!(test) { return; }
+    for l in b'D'..=b'Z' { if let Some(d) = ["My Drive", "Meine Ablage"].iter().map(|x| PathBuf::from(format!("{}:\\{x}", l as char))).find(|x| x.is_dir()) { v.push(Root { id: "gdrive".into(), name: "Google Drive".into(), path: d }); break; } }
 }
 /// iCloud leaves its folder behind after signing out, so a file there may never be uploaded. None: the system does not say.
 #[cfg(target_os = "macos")]
@@ -50,14 +59,16 @@ fn conf(home: &Path) -> Value { fs::read_to_string(home.join("cloud.json")).ok()
 fn keep(home: &Path, c: &Value) -> R<()> { let t = home.join("cloud.json.tmp"); fs::write(&t, c.to_string()).map_err(e)?; fs::rename(t, home.join("cloud.json")).map_err(e) }
 /// Every Mac gets a folder of its own, so two Macs never overwrite each other.
 fn machine() -> String {
-    let n = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let n = if cfg!(windows) { std::env::var("COMPUTERNAME").unwrap_or_default() } else { std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default() };
     let n: String = n.chars().filter(|c| c.is_alphanumeric() || " -_’'".contains(*c)).take(40).collect();
-    format!("{} {:04x}", if n.trim().is_empty() { "Mac" } else { n.trim() }, now() & 0xffff)
+    format!("{} {:04x}", if n.trim().is_empty() { if cfg!(windows) { "PC" } else { "Mac" } } else { n.trim() }, now() & 0xffff)
 }
 fn plain(x: std::io::Error) -> String {
     match x.raw_os_error() {
-        Some(1) | Some(13) => "macOS did not let MOG use the cloud folder. Allow it in System Settings, Privacy & Security, Files and Folders.".into(),
-        Some(28) => "There is not enough space on this Mac.".into(),
+        Some(5) if cfg!(windows) => "Windows did not let MOG use the cloud folder. Check that you may write to it.".into(),
+        Some(1) | Some(13) if !cfg!(windows) => "macOS did not let MOG use the cloud folder. Allow it in System Settings, Privacy & Security, Files and Folders.".into(),
+        Some(28) if !cfg!(windows) => "There is not enough space on this device.".into(),
+        Some(112) if cfg!(windows) => "There is not enough space on this computer.".into(),
         _ => x.to_string(),
     }
 }
@@ -160,7 +171,7 @@ fn status(home: &Path, base: &Path) -> R<Value> {
 fn choose(s: &App, base: &Path, id: Option<String>) -> R<()> {
     let _g = s.saved.lock().map_err(e)?;
     let mut c = conf(&s.home);
-    if let Some(i) = &id { if !roots(base).iter().any(|r| &r.id == i) { return Err("This cloud folder is not available on this Mac.".into()); } }
+    if let Some(i) = &id { if !roots(base).iter().any(|r| &r.id == i) { return Err("This cloud folder is not available on this computer.".into()); } }
     if c["machine"].is_null() { c["machine"] = json!(machine()); }
     c["provider"] = json!(id); c["last"] = Value::Null; c["error"] = Value::Null;
     keep(&s.home, &c)
@@ -183,7 +194,7 @@ pub fn beside(path: &str, to: &Path) -> R<()> {
     if let Some(f) = p.parent().map(|x| x.join("Files")) { for d in FILES { copy_tree(&f.join(d), &to.join(d))?; } }
     Ok(())
 }
-pub fn synced(p: &Path) -> bool { p.components().any(|c| matches!(c.as_os_str().to_str(), Some("Mobile Documents" | "CloudStorage"))) }
+pub fn synced(p: &Path) -> bool { p.components().any(|c| matches!(c.as_os_str().to_str(), Some("Mobile Documents" | "CloudStorage" | "OneDrive" | "iCloudDrive" | "My Drive" | "Meine Ablage"))) }
 
 #[cfg(test)]
 mod tests {
@@ -199,8 +210,10 @@ mod tests {
     #[test] fn quitting_saves_the_rest() { let (b, a) = (fake(), app(&tmp("c4"))); note(&a, "x"); choose(&a, &b, Some("GoogleDrive-a@b.c".into())).unwrap(); save(&a, &b, true).unwrap(); note(&a, "y"); assert!(run(&a, &b, false).unwrap()); let l = conf(&a.home)["last"].clone(); assert!(!run(&a, &b, false).unwrap()); assert_eq!(conf(&a.home)["last"], l); let n = app(&tmp("c5")); choose(&n, &b, Some("GoogleDrive-a@b.c".into())).unwrap(); let p = status(&n.home, &b).unwrap()["copies"].as_array().unwrap().iter().find(|x| x["latest"] == json!(true)).unwrap()["path"].as_str().unwrap().to_string(); crate::restore(&n, p, None).unwrap(); assert_eq!(notes(&n), 2); }
     #[test] fn another_mac_gets_everything_and_has_its_own_folder() { let (b, a) = (fake(), app(&tmp("c6"))); note(&a, "x"); fs::create_dir_all(a.home.join("Screenshots/2026-12")).unwrap(); fs::write(a.home.join("Screenshots/2026-12/s.png"), b"img").unwrap(); choose(&a, &b, Some("icloud".into())).unwrap(); save(&a, &b, true).unwrap();
         let n = app(&tmp("c7")); choose(&n, &b, Some("icloud".into())).unwrap(); let mut c = conf(&n.home); c["machine"] = json!("Other 0001"); keep(&n.home, &c).unwrap(); let st = status(&n.home, &b).unwrap(); let x = st["copies"][0].clone(); assert_eq!(x["mine"], json!(false)); crate::restore(&n, x["path"].as_str().unwrap().into(), None).unwrap(); assert_eq!(notes(&n), 1); assert_eq!(fs::read(n.home.join("Screenshots/2026-12/s.png")).unwrap(), b"img"); save(&n, &b, true).unwrap(); assert_eq!(fs::read_dir(b.join("Library/Mobile Documents/com~apple~CloudDocs/MOG")).unwrap().count(), 2); }
+    #[cfg(target_os = "macos")]
     #[test] fn a_file_outside_the_cloud_is_not_called_uploaded() { let f = tmp("up").join("a"); fs::write(&f, b"x").unwrap(); let u = upload(&f); assert_eq!(u.0, Some(false)); assert_ne!(u.1, Some(true)); }
     /// Needs a Mac with iCloud Drive turned on. Reads the state of the folder and writes nothing.
+    #[cfg(target_os = "macos")]
     #[test] #[ignore] fn icloud_drive_is_recognised() { let r = roots(Path::new(&std::env::var("HOME").unwrap())); assert_eq!(upload(&r[0].path).0, Some(true)); }
     #[test] fn keeps_fourteen_days() { let (b, a) = (fake(), app(&tmp("c8"))); note(&a, "x"); choose(&a, &b, Some("icloud".into())).unwrap(); let t = target(&a.home, &b).unwrap().unwrap(); fs::create_dir_all(&t).unwrap(); for i in 1..=20 { fs::write(t.join(format!("MOG-{}-daily.mogbackup", now() - i * DAY)), b"x").unwrap(); } fs::write(t.join("mine.txt"), b"x").unwrap(); save(&a, &b, true).unwrap(); assert_eq!(dailies(&t).len(), KEEP); assert!(now() - dailies(&t)[0].0 < 60_000); assert!(t.join("mine.txt").exists()); }
     #[test] fn a_missing_cloud_folder_is_reported_and_the_journal_stays() { let (b, a) = (fake(), app(&tmp("c9"))); note(&a, "x"); choose(&a, &b, Some("icloud".into())).unwrap(); fs::remove_dir_all(b.join("Library/Mobile Documents")).unwrap(); assert!(save(&a, &b, true).is_err()); assert!(conf(&a.home)["error"].is_string()); assert!(!b.join("Library/Mobile Documents").exists()); assert_eq!(notes(&a), 1); }

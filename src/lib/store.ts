@@ -64,7 +64,7 @@ export async function boot(): Promise<void> { const info = await call('app_info'
 /** Settings that arrived from another device. The ones that belong to this device stay. */
 export async function reloadSettings(): Promise<void> { const m: Json = {}; for (const r of await q('SELECT * FROM settings')) if (r.key !== 'filters') try { m[r.key] = JSON.parse(r.value); } catch { /* keeps its value */ } set(x => ({ s: { ...x.s, ...m, tz: 'America/New_York' } })); }
 /** What this device is called in texts. */
-export const onPhone = (): boolean => get().info.ios === true, onPad = (): boolean => onPhone() && Math.min(screen.width, screen.height) >= 700, here = (): string => onPad() ? 'iPad' : onPhone() ? 'iPhone' : 'Mac';
+export const onPhone = (): boolean => get().info.ios === true, onPad = (): boolean => onPhone() && Math.min(screen.width, screen.height) >= 700, /** The Windows version. */ onWindows = (): boolean => get().info.windows === true, filer = (): string => onWindows() ? 'Explorer' : 'Finder', keyBox = (): string => onWindows() ? 'Credential Manager' : 'Keychain', here = (): string => onPad() ? 'iPad' : onPhone() ? 'iPhone' : onWindows() ? 'PC' : 'Mac';
 export const today = (): string => dayOf(Date.now(), get().s.tz);
 export const bounds = (f: Filters): [string, string] | null => f.range === 'all' ? null : f.range === 'custom' ? [f.from || '0000', f.to || '9999'] : range(f.range, today());
 export const applyFilter = (ts: Trade[], f: Filters, b = bounds(f)): Trade[] => ts.filter(t => (!b || (t.trading_date >= b[0] && t.trading_date <= b[1])) && (!f.account || t.account_id === f.account) && (!f.instrument || t.instrument_id === f.instrument) && (!f.strategy || t.strategy_id === f.strategy));

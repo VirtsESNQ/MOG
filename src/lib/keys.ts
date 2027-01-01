@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { get, go, goBack, modal, redo, set, setSetting, toast, undo } from './store.ts';
+import { get, go, goBack, modal, onWindows, redo, set, setSetting, toast, undo } from './store.ts';
 import { useLatest } from '../ui/kit.tsx';
 export type Act = { id: string; label: string; keys: string; group: string; run?: () => void };
 type PageDef = [id: string, name: string, what: string];
@@ -26,7 +26,7 @@ export const ACTS: Act[] = [
   { id: 'down', label: 'Next trade', keys: 'arrowdown', group: 'Trade log and review' }, { id: 'up', label: 'Previous trade', keys: 'arrowup', group: 'Trade log and review' }, { id: 'openrow', label: 'Open the selected trade', keys: 'enter', group: 'Trade log and review' }, { id: 'pick', label: 'Select the row', keys: 'x', group: 'Trade log and review' }];
 export const keyOf = (id: string): string => get().s.keys[id] ?? ACTS.find(a => a.id === id)!.keys;
 export const combo = (e: KeyboardEvent | React.KeyboardEvent): string => { const k = e.key === ' ' ? 'space' : e.key.toLowerCase(); return [e.metaKey || e.ctrlKey ? 'mod' : '', e.altKey ? 'alt' : '', e.shiftKey && (k.length > 1 || e.metaKey || e.ctrlKey || /[a-z]/.test(k)) ? 'shift' : '', k].filter(Boolean).join('+'); };
-export const pretty = (k: string): string => k.split('+').map(x => ({ mod: '⌘', shift: '⇧', alt: '⌥', space: 'Space', arrowright: '→', arrowleft: '←', arrowup: '↑', arrowdown: '↓', enter: '↩' })[x] ?? x.toUpperCase()).join('');
+export const pretty = (k: string): string => k.split('+').map(x => ({ ...(onWindows() ? { mod: 'Ctrl', shift: 'Shift', alt: 'Alt' } : { mod: '⌘', shift: '⇧', alt: '⌥' }), space: 'Space', arrowright: '→', arrowleft: '←', arrowup: '↑', arrowdown: '↓', enter: '↩' })[x] ?? x.toUpperCase()).join(onWindows() ? '+' : '');
 export const typing = (e: Event): boolean => { const t = e.target as HTMLElement; return /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable; };
 export function globalKeys(e: KeyboardEvent): void { const c = combo(e), t = typing(e), a = ACTS.find(x => x.run && keyOf(x.id) === c); if (!a) { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.dlg,.pop')) { if (get().panel) set({ panel: null }); } return; } if (!c.includes('mod') && t) return; if (t && (a.id === 'undo' || a.id === 'redo')) return; if (get().modal && a.id !== 'undo' && a.id !== 'redo') { e.preventDefault(); return; } e.preventDefault(); a.run!(); }
 /** Page-level keys. Handlers are matched by action id, so customised bindings apply. */
