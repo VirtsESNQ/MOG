@@ -27,7 +27,7 @@ export async function derive(key: string): Promise<Keys> {
 /** The upload link has a key of its own. It comes from the main key, but does not lead back to it. Every new link gets a new number. */
 export const uploadKey = async (key: string, n: number): Promise<string> => { const m = await crypto.subtle.importKey('raw', unurl(key), 'HKDF', false, ['deriveBits']); return url(new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: te.encode(`mog upload v1 ${n}`) }, m, 256))); };
 export const readUploadKey = (s: string): string | null => { const k = s.trim().match(/#u=([A-Za-z0-9_-]{43})$/)?.[1]; return k && unurl(k).length === 32 ? k : null; };
-type Purpose = 'snap' | 'edit' | 'file' | 'full' | 'blob';
+type Purpose = 'snap' | 'edit' | 'file' | 'full' | 'blob' | 'visit';
 /** The name of a stored piece. It says nothing about what is inside. */
 export const blobId = (k: Keys, name: string): Promise<string> => sha256(`mog blob v1\n${k.token}\n${name}`);
 /** The purpose is part of the seal, so the server cannot pass one kind of message off as the other. */

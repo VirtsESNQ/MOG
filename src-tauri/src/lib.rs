@@ -10,10 +10,12 @@ mod pointer;
 mod keys;
 mod mcp;
 mod cloud;
+mod google;
 mod icloud;
 mod broadcast;
 mod orders;
 mod share;
+mod visit;
 
 type R<T> = Result<T, String>;
 const DIRS: [&str; 12] = ["Songs", "MarketData", "Screenshots", "Attachments", "Imports/Trades", "Imports/MarketData", "Imports/Processed", "Backups", "Templates", "Exports", "Logs", "Cache"];
@@ -522,7 +524,7 @@ fn journal_app() {
     let b = b.plugin(tauri_plugin_dialog::init());
     b
         .manage(App { home, inner: Mutex::new(Inner { dir, db, problem }), saved: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
+        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, google::google_status, google::google_client, google::google_login, google::google_cancel, google::google_key, google::google_leave, google::google_sync, google::open_link, visit::visit_post, visit::visit_poll, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
         .build(tauri::generate_context!()).expect("run MOG")
         .run(|h, ev| match ev {
             #[cfg(target_os = "macos")]

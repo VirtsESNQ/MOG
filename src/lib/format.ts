@@ -3,7 +3,9 @@ import { stamp, hhmm } from '../core/time.ts';
 const nf = (d: number): Intl.NumberFormat => new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }), N0 = nf(0), N1 = nf(1), N2 = nf(2);
 export const NA = '—';
 export const num = (x: number | null | undefined, d = 2): string => x == null || !Number.isFinite(x) ? NA : (x < 0 ? '−' : '') + (d === 0 ? N0 : d === 1 ? N1 : d === 2 ? N2 : nf(d)).format(Math.abs(x));
-export const usd = (x: number | null | undefined, o: { sign?: boolean; d?: number } = {}): string => x == null || !Number.isFinite(x) ? NA : get().s.hideMoney ? '•••' : (x < 0 ? '−' : o.sign && x > 0 ? '+' : '') + '$' + num(Math.abs(x), o.d ?? (Math.abs(x) >= 10000 ? 0 : 2));
+/** While visiting a friend who shows results only in R, every amount on the walls is in R. */
+export const asR = { on: false };
+export const usd = (x: number | null | undefined, o: { sign?: boolean; d?: number } = {}): string => x == null || !Number.isFinite(x) ? NA : asR.on ? rr(x) : get().s.hideMoney ? '•••' : (x < 0 ? '−' : o.sign && x > 0 ? '+' : '') + '$' + num(Math.abs(x), o.d ?? (Math.abs(x) >= 10000 ? 0 : 2));
 export const pl = (x: number | null | undefined, d?: number): string => usd(x, { sign: true, d });
 export const rr = (x: number | null | undefined, d = 2): string => x == null || !Number.isFinite(x) ? NA : (x > 0 ? '+' : '') + num(x, d) + 'R';
 export const pct = (x: number | null | undefined, d = 1): string => x == null ? NA : num(x * 100, d) + '%';

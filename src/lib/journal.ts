@@ -11,6 +11,7 @@ import { clear, decodeText, headerSig } from '../core/upload.ts';
 export { headerSig };
 import { autoMap, dedupeKeys, onlyNew, type Held, detectDelimiter, display, parseCsv, parseFills, parseOhlcv, symbol, type Fill, type Grid, type Mapping, type Parsed } from '../core/importers.ts';
 import { clean } from '../core/bars.ts';
+import { twin } from '../core/feeds.ts';
 import { edit, get, refresh, set, setSetting, toast } from './store.ts';
 const chunk = <T,>(a: T[], n = 400): T[][] => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n)), ph = (n: number): string => Array.from({ length: n }, (_, i) => '?' + (i + 1)).join(',');
 export const loadBars = async (contract: string, from: number, to: number): Promise<Bar[]> => q<Bar>('SELECT ts t,o,h,l,c,v FROM candles WHERE contract_id=?1 AND ts>=?2 AND ts<?3 ORDER BY ts', [contract, from, to]);
@@ -134,7 +135,15 @@ export async function analyze(ids: string[], force = false): Promise<number> {
 }
 const DELAY = 9 * 36e5;
 /** Queues the missing days around each trade. Nothing is sent unless market data requests are enabled. */
-export async function enqueue(ids: string[]): Promise<number> { if (!get().s.network) return 0; const m = new Map(get().trades.map(t => [t.id, t])), st: Stmt[] = [], seen = new Set<string>(), now = Date.now(); for (const id of ids) { const t = m.get(id); if (!t || get().instruments.get(t.instrument_id)?.asset_class !== 'future') continue; const a = addDays(t.trading_date, -get().s.preDays), k = t.contract_id + t.trading_date; if (seen.has(k)) continue; seen.add(k); const [c] = await q("SELECT 1 x FROM market_data_coverage WHERE contract_id=?1 AND day=?2 AND status='complete' AND source NOT IN('Yahoo','CNBC')", [t.contract_id, t.trading_date]), [p] = await q("SELECT 1 x FROM data_queue WHERE contract_id=?1 AND day_to=?2 AND status IN('waiting','running')", [t.contract_id, t.trading_date]); if (c || p) continue; st.push(upsert('data_queue', { id: uid(), contract_id: t.contract_id, day_from: a, day_to: t.trading_date, status: 'waiting', next_at: Math.max(now, zoned(t.trading_date, '17:00', NY) + DELAY), created_at: now })); } if (st.length) await batch(st); set(s => ({ dataRev: s.dataRev + 1 })); void pump(); return st.length; }
+export async function enqueue(ids: string[], known?: Set<string>): Promise<number> {
+  if (!get().s.network) return 0; const m = new Map(get().trades.map(t => [t.id, t])), st: Stmt[] = [], seen = new Set<string>(), now = Date.now(); let n = 0;
+  const add = async (c: string, d: string, later: number): Promise<boolean> => { const k = `${c}|${d}`; if (seen.has(k) || known?.has(k)) return false; seen.add(k); const [a] = await q("SELECT 1 x FROM market_data_coverage WHERE contract_id=?1 AND day=?2 AND status='complete' AND source NOT IN('Yahoo','CNBC')", [c, d]), [p] = await q("SELECT 1 x FROM data_queue WHERE contract_id=?1 AND day_to=?2 AND status IN('waiting','running')", [c, d]); if (a || p) return false; st.push(upsert('data_queue', { id: uid(), contract_id: c, day_from: addDays(d, -get().s.preDays), day_to: d, status: 'waiting', next_at: Math.max(now, zoned(d, '17:00', NY) + DELAY) + later, created_at: now })); return true; };
+  const l = ids.map(id => m.get(id)).filter((t): t is Trade => !!t && get().instruments.get(t.instrument_id)?.asset_class === 'future');
+  for (const t of l) if (await add(t.contract_id, t.trading_date, 0)) n++;
+  /* The mini for every micro and the other way round. The traded contract goes first. */
+  for (const t of l) { const o = twin(t.contract_id, t.instrument_id); if (o && get().instruments.has(o.inst)) { const k = st.length; if (await add(o.c, t.trading_date, 1000)) st.splice(k, 0, addContract(o.c, o.inst)); } }
+  if (st.length) await batch(st); set(s => ({ dataRev: s.dataRev + 1 })); void pump(); return n;
+}
 let pumping = false, lastReq = 0; const wait = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 /** Free plan: five calls a minute, so requests are spaced at least 12.5 seconds apart. */
 export async function massive(path: string): Promise<Json> { await wait(Math.max(0, lastReq + 12500 - Date.now())); lastReq = Date.now(); const r = await call('massive_get', { path }); if (r.status === 429) throw Error('Rate limit reached'); if (r.status === 401 || r.status === 403) throw Object.assign(Error(`Massive refused the request (${r.status}). Check the API key and plan.`), { fatal: true }); if (r.status !== 200) throw Error(r.body?.error ?? `Massive answered with status ${r.status}`); return r.body; }
@@ -150,7 +159,7 @@ export async function pump(): Promise<void> {
 export async function sweepBars(): Promise<void> {
   if (!get().s.network || pumping) return; const now = Date.now();
   await batch([{ sql: "UPDATE data_queue SET status='waiting',next_at=?1 WHERE (status IN('failed','running') OR (status='waiting' AND attempts>0 AND next_at>?1)) AND NOT EXISTS(SELECT 1 FROM data_queue b WHERE b.contract_id=data_queue.contract_id AND b.day_to=data_queue.day_to AND b.rowid>data_queue.rowid)", params: [now] }]);
-  const known = new Set([...await q("SELECT contract_id c, day d FROM market_data_coverage WHERE status='complete' AND source NOT IN('Yahoo','CNBC')"), ...await q('SELECT contract_id c, day_to d FROM data_queue')].map(r => `${r.c}|${r.d}`)), ids = get().trades.filter(t => !known.has(`${t.contract_id}|${t.trading_date}`)).map(t => t.id); if (ids.length) await enqueue(ids); else void pump();
+  const known = new Set([...await q("SELECT contract_id c, day d FROM market_data_coverage WHERE status='complete' AND source NOT IN('Yahoo','CNBC')"), ...await q('SELECT contract_id c, day_to d FROM data_queue')].map(r => `${r.c}|${r.d}`)), ids = get().trades.filter(t => { const o = twin(t.contract_id, t.instrument_id); return !known.has(`${t.contract_id}|${t.trading_date}`) || (o && get().instruments.has(o.inst) && !known.has(`${o.c}|${t.trading_date}`)); }).map(t => t.id); if (ids.length) await enqueue(ids, known); else void pump();
 }
 
 // ---- Watched folders ----

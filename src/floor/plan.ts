@@ -2,6 +2,8 @@
 const { max, min, abs, hypot, floor, ceil, round, cos, sin, PI } = Math;
 /** x0, z0, x1, z1 and how high it is. */
 export type Block = [number, number, number, number, number?];
+/** The long trading benches in the back of the hall: desk beside desk, from the middle aisle almost to the walls. */
+export const BENCH = { x: [2.9, 4.72, 6.54, 8.36, 10.18].flatMap(x => [-x, x]), z: [-10.4, -13.15, -15.9, -18.65, -21.4] };
 export const X0 = -14, X1 = 42, Z0 = -24, Z1 = 32, H = 5, DOOR = 3.1;
 export type RoomId = 'hall' | 'desks' | 'street' | 'lounge' | 'office' | 'war' | 'news' | 'server' | 'vault' | 'cinema' | 'games' | 'range' | 'library' | 'club';
 export type Lamp = { x: number; z: number; c?: [number, number, number]; k?: number; /** bar hangs from the ceiling, spot sits in it, none is light without a lamp. */ as?: 'bar' | 'spot' | 'none' };

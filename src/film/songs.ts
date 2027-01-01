@@ -1,14 +1,20 @@
 import type { Recap } from './recap.ts';
-import { B } from './story.ts';
+import { B, BPM, type Style } from './cut.ts';
+import { WROTE, isWrote, type Wrote } from './band.ts';
 /** Songs made in FL Studio, see assets/songs. One file holds four parts one after the other: the full song, the calm version, the ending after a win and the one after a loss. */
 export type Song = 'baller' | 'red' | 'steady';
-export type Track = 'auto' | Song | 'pulse' | 'night' | 'off';
-export const TRACKS: { v: Track; l: string }[] = [{ v: 'auto', l: 'Match the result' }, { v: 'baller', l: 'Big baller' }, { v: 'red', l: 'Red day' }, { v: 'steady', l: 'Steady' }, { v: 'pulse', l: 'Pulse' }, { v: 'night', l: 'Night drive' }, { v: 'off', l: 'No sound' }];
+export type Track = 'auto' | Song | Wrote | 'pulse' | 'night' | 'off';
+export const TRACKS: { v: Track; l: string }[] = [{ v: 'auto', l: 'Automatic' }, { v: 'baller', l: 'Big baller' }, { v: 'red', l: 'Red day' }, { v: 'steady', l: 'Steady' }, { v: 'opening', l: 'Opening' }, { v: 'cowbell', l: 'Cowbell' }, { v: 'neon', l: 'Neon' }, { v: 'reel', l: 'Last reel' }, { v: 'pulse', l: 'Pulse' }, { v: 'night', l: 'Night drive' }, { v: 'off', l: 'No sound' }];
 const FILES = import.meta.glob('../art/songs/*.m4a', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 export const BAR = B * 4, LOOP = BAR * 16, TAIL = 5, GAP = .25;
 export type Parts = { full: AudioBuffer; calm: AudioBuffer; win: AudioBuffer; loss: AudioBuffer };
 /** Green gets the big one, red the sad one. A result within a quarter R of zero is neither. */
 export const pick = (t: Track, x: Pick<Recap, 'r'>, result: number): Exclude<Track, 'auto'> => t !== 'auto' ? t : Math.abs(x.r) < .25 ? 'steady' : result > 0 ? 'baller' : 'red';
+/** Every look brings its own piece. The original picks by the result. */
+const OF: Partial<Record<Style, Wrote>> = { anime: 'opening', game: 'cowbell', tape: 'neon', cinema: 'reel' };
+export const trackOf = (t: Track, style: Style, x: Pick<Recap, 'r'>, result: number): Exclude<Track, 'auto'> => t === 'auto' && OF[style] ? OF[style] : pick(t, x, result);
+/** Seconds of one beat. The cut follows the music, not the other way round. */
+export const beatOf = (t: Track): number => 60 / (isWrote(t) ? WROTE[t] : BPM);
 export const isSong = (t: Track): t is Song => t === 'baller' || t === 'red' || t === 'steady';
 /** Whether the file of this song is in `src/art/songs`. Without it the drawn-in music plays. */
 export const hasSong = (s: Song): boolean => `../art/songs/${s}.m4a` in FILES;

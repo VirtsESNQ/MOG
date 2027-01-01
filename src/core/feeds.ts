@@ -7,6 +7,9 @@ const month = (contract: string, inst: string): string | null => contract.starts
 export function yahooSymbol(contract: string, inst: string, exchange: string): string | null { const m = month(contract, inst), x = EX[exchange]; return m && x ? `${inst}${m}.${x}` : null; }
 /** CNBC has only the full-size contract of the active month. `big` is what it must answer with. */
 export function cnbcSymbol(contract: string, inst: string): { symbol: string; big: string } | null { const m = month(contract, inst), b = BIG[inst] ?? inst, symbol = FRONT[b]; return m && symbol ? { symbol, big: b + m } : null; }
+const SMALL = Object.fromEntries(Object.entries(BIG).map(([a, b]) => [b, a]));
+/** The same contract in the other size: MNQH27 and NQH27 run side by side, with their own volume. */
+export function twin(contract: string, inst: string): { c: string; inst: string } | null { const m = month(contract, inst), o = BIG[inst] ?? SMALL[inst]; return m && o ? { c: o + m, inst: o } : null; }
 const num = (v: unknown): number => v == null || v === '' ? NaN : +(v as string), MIN = 60000;
 /** Drops empty minutes and the newest one, which may still be running. */
 const closed = (r: Bar[]): Bar[] => { const o = r.filter(b => b.t % MIN === 0 && [b.o, b.h, b.l, b.c].every(Number.isFinite)).sort((a, b) => a.t - b.t); return o.slice(0, -1); };

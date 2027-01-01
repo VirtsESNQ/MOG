@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cnbcSymbol, pause, readCnbc, readYahoo, yahooSymbol } from '../src/core/feeds.ts';
+import { twin, cnbcSymbol, pause, readCnbc, readYahoo, yahooSymbol } from '../src/core/feeds.ts';
 import { checkTrade } from '../src/core/integrity.ts';
 const T = 1798468680, y = (symbol: string, ts: number[], c: (number | null)[]): string => JSON.stringify({ chart: { result: [{ meta: { symbol, dataGranularity: '1m' }, timestamp: ts, indicators: { quote: [{ open: c, high: c, low: c, close: c, volume: c.map(() => 5) }] } }], error: null } });
 describe('free candle sources', () => {
+  it('knows the mini of every micro and the other way round', () => {
+    expect(twin('MNQH27', 'MNQ')).toEqual({ c: 'NQH27', inst: 'NQ' }); expect(twin('NQH27', 'NQ')).toEqual({ c: 'MNQH27', inst: 'MNQ' }); expect(twin('M2KZ26', 'M2K')).toEqual({ c: 'RTYZ26', inst: 'RTY' });
+    expect(twin('MNQ', 'MNQ')).toBeNull(); expect(twin('ZBH27', 'ZB')).toBeNull();
+  });
   it('asks for the exact contract', () => { expect(yahooSymbol('MNQH27', 'MNQ', 'CME')).toBe('MNQH27.CME'); expect(yahooSymbol('MYMH27', 'MYM', 'CBOT')).toBe('MYMH27.CBT'); expect(yahooSymbol('MNQ', 'MNQ', 'CME')).toBeNull(); expect(yahooSymbol('MNQH27', 'MNQ', 'NYSE')).toBeNull(); });
   it('uses the full-size contract of the same month at CNBC', () => { expect(cnbcSymbol('MNQH27', 'MNQ')).toEqual({ symbol: '@ND.1', big: 'NQH27' }); expect(cnbcSymbol('M2KH27', 'M2K')).toEqual({ symbol: '@TFS.1', big: 'RTYH27' }); expect(cnbcSymbol('AAPL', 'AAPL')).toBeNull(); });
   it('drops empty minutes, seconds in between and the running minute', () => { expect(readYahoo(y('MNQH27.CME', [T, T + 60, T + 120, T + 180, T + 185], [1, null, 3, 4, 5]), 'MNQH27.CME').map(b => b.c)).toEqual([1, 3]); });

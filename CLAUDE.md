@@ -30,7 +30,7 @@ Then open http://localhost:5199/?env=fixtures. `?env=windows` or any name ending
 ## Rules that always hold
 - **No private data in this repository.** It is public. No journals, backups, screenshots, broker files, account names or API keys. Test only with the invented fixtures.
 - **The journal is sacred.** Updates never delete or replace it. Schema changes are new files in `migrations/`, existing ones are never edited. Prefer the table `saved_items` (kind + JSON) over a new table.
-- **Nothing leaves the computer on its own.** Network calls go through a Rust command with fixed addresses and are written to `network_log`. Market data requests carry only instrument, dates and key. Sync and visits are off until someone turns them on, and encrypted.
+- **Nothing leaves the computer on its own.** Network calls go through a Rust command with fixed addresses and are written to `network_log`. Market data requests carry only instrument, dates and key. Sync and visits are off until someone turns them on, and encrypted. One exception to the Rust rule: a visit on the 3D floor connects the two windows directly (WebRTC), and ntfy.sh only ever sees sealed notes.
 - **Keys** only in the system store, through `src-tauri/src/keys.rs`.
 - **MOG never places orders.**
 - **Both systems keep working.** No Mac-only or Windows-only code without `#[cfg(...)]` and an answer for the other side. In texts use `here()`, `filer()`, `keyBox()` from `src/lib/store.ts` and `pretty()` for shortcuts.

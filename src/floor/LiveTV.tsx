@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ShaderMaterial } from 'three';
 import { Volume2, VolumeX, X, Play, Maximize, Minimize } from 'lucide-react';
 import { call } from '../lib/db.ts';
+import { setSetting } from '../lib/store.ts';
 import type { World } from './world.ts';
 import { defaultChannel, standbyChannel, stations, tvTransform, volumeAt } from './broadcast.ts';
 
@@ -82,9 +83,9 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
         g.globalAlpha = .14 + i / 90; g.fillRect(550 + i * 18, h - height, 12, height);
       }
       g.globalAlpha = 1; g.font = 'bold 42px system-ui'; g.fillText('MOG   /   LIVE TV', 72, 105);
-      g.fillStyle = '#fff'; g.font = 'bold 108px system-ui'; g.fillText(slot>=4 ? 'Trading live' : 'Market news', 68, 340);
-      g.font = '44px system-ui'; g.fillText(name, 72, 430);
-      g.font = 'bold 36px system-ui'; g.fillText(!online ? 'Market data requests are off' : status || 'Connecting…', 72, 620);
+      g.fillStyle = '#fff'; g.font = 'bold 108px system-ui'; g.fillText(name, 68, 340, w - 136);
+      g.font = '44px system-ui'; g.fillText(slot>=4 ? 'A trader, live' : 'Market news, live', 72, 420);
+      g.font = 'bold 36px system-ui'; g.fillText(!online ? 'Live TV is off. Click to turn it on' : status || 'Connecting…', 72, 620);
     });
   }, [world, online, status, slot, name, backup, url]);
 
@@ -151,7 +152,7 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
           <button disabled={!url} aria-label={big ? 'Back to wall' : 'Enlarge player'} onClick={() => expand(!big)}>{big ? <Minimize /> : <Maximize />}</button>
 
         </> : <button onClick={() => tune(index)}><Play />Watch</button>}
-      </> : <span>Turn on market data to watch live TV.</span>}
+      </> : <><span>Live TV and prices are off.</span><button onClick={() => setSetting('network', true)}>Turn on</button></>}
       <button aria-label="Close controls" onClick={close}><X /></button>
       {online && backup && !status && <small role="status">Waiting for {name} · Showing {backup}</small>}
       {online && (status || !run) && <small role="status">{status || 'Reconnecting to YouTube…'}</small>}

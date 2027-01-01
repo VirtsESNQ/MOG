@@ -11,7 +11,7 @@ export const stations = [
 
 export const defaultChannel = (slot: number) => slot < 4 ? slot : 10 + slot - 4;
 export const standbyChannel = (index: number) => [7, 8, 6, 5][index - 10];
-export const traderWidth = 3.8;
+export const traderWidth = 2.9;
 
 export const volumeAt = (distance: number) => Math.round(100 * Math.min(1, Math.max(0, (25 - distance) / 18)));
 

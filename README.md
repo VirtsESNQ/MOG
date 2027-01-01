@@ -63,12 +63,18 @@ Turn on **Data Center → Trade imports → Pick up Tradovate files from Downloa
 ## Looking back
 
 - **Weekly Edge Report**: one thing to keep, one to stop, one to test next. Every conclusion shows its number of trades and how far it can be trusted. A test counts only trades taken after you start it.
-- **Trading Wrapped**: every day, week and month as a film, one share image and a written recap. The film replays your trades candle by candle and is saved as MP4 with music, on this Mac and without AI. Quality “Discord” keeps the file under 20 MB. Dollars are left out unless you switch them on. Five songs come with it: Big baller for green days, Red day, Steady, Pulse and Night drive. "Match the result" picks one for you. With your own song MOG finds the beat and the strongest part by itself, cuts the film to it and lets the first trade start there. The strip under the film shows the part; click it to choose another. No AI and no upload.
+- **Trading Wrapped**: every day, week and month as a film, one share image and a written recap. The film replays your trades candle by candle and is saved as MP4 with music, on this Mac and without AI. Quality “Discord” keeps the file under 20 MB. Dollars are left out unless you switch them on. Five songs come with it: Big baller for green days, Red day, Steady, Pulse and Night drive. "Match the result" picks one for you. With your own song MOG finds the beat and the strongest part by itself, cuts the film to it and lets the first trade start there. The strip under the film shows the part; click it to choose another. No AI and no upload. **Look** changes how the film is edited: "Original" is the film as before, the others have their own cuts, colours and music.
 - **Time Machine**: any past day with chart, fills, notes and mindset. “Relive this day” hides everything that had not happened yet.
 - **Year in Pixels**: the year coloured by R or discipline, with automatic and personal milestones.
 - **Personal Records**: rewards execution. There is no trophy for the biggest win or size.
 
 When trades have no recorded stop, R is measured against your usual stop from Settings, and the page says so.
+
+## Learnings, money and backtests
+
+- **Learning** keeps what you found out, what you are studying and how you trade at the moment.
+- **Money** shows what trading costs and brings in: payouts, prop firm fees, software and the rest, with the balance. Amounts that repeat are counted by themselves.
+- **Backtests** is a table for tests by hand. Click the result, MOG works out win rate, average R and the curve.
 
 ## Research
 
@@ -139,13 +145,19 @@ All under **Data Center → Export and ChatGPT**. Both connections are off by de
 
 ## 3D mode
 
+The 3D floor runs on Mac, Windows and iPad. On the iPhone MOG is only the journal. Without market data the wall and desk screens show your own latest trades with entry and exit, and a click opens the trade.
+
+Everything you can hold also works on the people: shots, punches and thrown things make them stagger, and after a few hits they fall over. They get up again by themselves, and the bell heals everybody. Friends who visit cannot be hit.
+
+**Visit** opens your floor to a friend. "Open my door" makes a code of twelve characters, your friend types it in under Visit. The two copies of MOG then talk to each other directly and encrypted; you choose whether a friend sees results in R or in dollars. Nothing is shared before you open the door, and closing it ends the visit. Some strict networks do not allow a direct connection.
+
 With market data enabled, entering 3D mode automatically connects to YouTube for two live channels. They start muted by default. Choose **Live TV** for a view of both screens or click either screen. **TV 1 ⇄** switches which screen you control. The last station on each screen and the mute preference per channel are stored locally. Close the controls to keep watching on the wall. Enlarge the player to press play if autoplay is blocked. Leaving the floor or disabling market data disconnects both streams.
 
 **Inventory** or I shows your gear. Keys 1, 2 and 3 equip the cigar, pistol and carbine. Q puts an item away. Use the range targets for a scored round. Choose **Chess** in the hall to play White against the computer. Select a piece and a highlighted square. Pawns promote to queens. You can undo a turn or start again. **Poker** offers normal and fast play. All chips are play money.
 
 The clock counts down to the next 09:30 New York cash session. Click a desk monitor to change the instrument or timeframe in place. The six additional overhead charts are visible from either side.
 
-"3D mode" in the top bar (on iPhone under More) opens your journal as a trading floor. Click once and the mouse looks around, W A S D walks, Shift runs, Space jumps. The dot in the middle points: a click or E opens a screen, a trader or the notebook. Esc steps back to walking and frees the mouse, "Leave the trading floor" leaves, V shows the floor from above. On iPhone and iPad drag to look around and walk with the thumb stick. Prices come from CNBC, free and unofficial: charts run about a minute behind, the price list up to ten minutes for futures and foreign indices.
+"3D mode" in the top bar opens your journal as a trading floor. Click once and the mouse looks around, W A S D walks, Shift runs, Space jumps. The dot in the middle points: a click or E opens a screen, a trader or the notebook. Esc steps back to walking and frees the mouse, "Leave the trading floor" leaves, V shows the floor from above. On iPad drag to look around and walk with the thumb stick. Prices come from CNBC, free and unofficial: charts run about a minute behind, the price list up to ten minutes for futures and foreign indices.
 
 Around the hall are departments, a lounge, an office, a newsroom, a vault, a cinema, a range, a library and more. Games are played at their table or cabinet. P opens your phone with games, places, people and toys, Q puts a tool away, number keys answer in a talk. The bell puts the floor back in order and rings by itself at 9:30 New York on trading days. Nothing you do there changes the journal.
 
@@ -153,7 +165,7 @@ The button at the top right sets the picture (Auto, Full, Light), the sound of t
 
 ## The iPhone and iPad app
 
-A private app with every page of the Mac version. It keeps its own journal and works without a connection. Mac and iPhone meet through one encrypted copy on your Netlify site: each change is merged field by field, screenshots, candles and order flow included. API keys stay on each device.
+A private app with every page of the Mac version, except the 3D floor on the iPhone. It keeps its own journal and works without a connection. Mac and iPhone meet through one encrypted copy on your Netlify site: each change is merged field by field, screenshots, candles and order flow included. API keys stay on each device.
 
 1. Publish the current web version once (`release/mog-iphone.zip` or `sh scripts/publish-phone.sh`), the site needs the new routes.
 2. Connect the iPhone by cable, trust the Mac and turn on Developer Mode (Settings, Privacy & Security).
@@ -167,6 +179,17 @@ An installed app stops opening when its provisioning profile ends or the certifi
 Instead of the link and the Netlify site, Mac and iPhone can meet in your own iCloud: Data Center, Your devices, iCloud, "Sign in with iCloud", on both devices. MOG uses the Apple Account of the device and never sees a password. The journal is encrypted on the device; the key lies in an encrypted field of your private iCloud database. The web version keeps using Netlify.
 
 Building it needs a paid Apple developer account: `REGISTER=1 sh scripts/icloud.sh` once, then `sh scripts/package.sh` and `sh scripts/iphone.sh install`.
+
+### Sign in with Google
+
+Two or more computers, Mac or Windows, can also meet in your own Google Drive: Data Center, Your devices, Google. MOG keeps its encrypted copy in a hidden app folder of your Drive and can see no other file there. You need your own free Google client once:
+
+1. Open console.cloud.google.com, make a project and turn on the **Google Drive API**.
+2. Fill in the consent screen as "External" and choose **Publish app**. While it is in testing, Google signs you out every seven days.
+3. Under Credentials make an OAuth client of the type **Desktop app** and download its JSON file.
+4. Choose that file in MOG and sign in. The browser opens Google's own page; MOG never sees your password.
+
+The sign-in was tested with a stand-in for Google, not yet with a real account. iPhone and iPad use iCloud.
 
 ## MOG on iPhone, iPad and other computers
 
