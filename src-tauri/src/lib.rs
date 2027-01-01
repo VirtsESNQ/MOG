@@ -7,19 +7,29 @@ use std::{fs, io::{Read, Write}, path::{Component, Path, PathBuf}, sync::Mutex, 
 use tauri::{Manager, State};
 #[cfg(target_os = "macos")]
 mod pointer;
+mod keys;
 mod mcp;
 mod cloud;
+mod google;
 mod icloud;
 mod broadcast;
 mod orders;
 mod share;
+mod visit;
 
 type R<T> = Result<T, String>;
 const DIRS: [&str; 12] = ["Songs", "MarketData", "Screenshots", "Attachments", "Imports/Trades", "Imports/MarketData", "Imports/Processed", "Backups", "Templates", "Exports", "Logs", "Cache"];
 const MIGRATIONS: [&str; 6] = [include_str!("../../migrations/001_init.sql"), include_str!("../../migrations/002_seed.sql"), include_str!("../../migrations/003_flow.sql"), include_str!("../../migrations/004_gamma.sql"), include_str!("../../migrations/005_nasdaq.sql"), include_str!("../../migrations/006_options.sql")];
 const KEYCHAIN: &str = if cfg!(feature = "trial") { "com.mog.trial" } else { "com.mog.tradingjournal" };
 /// The trial build is a separate app on invented data. It never sees the real journal, its keys, Downloads or iCloud.
-const FOLDER: &str = if cfg!(feature = "trial") { "Library/Application Support/MOG Test" } else { "Library/Application Support/MOG" };
+const FOLDER: &str = if cfg!(feature = "trial") { "MOG Test" } else { "MOG" };
+/// The user's own folder. Windows calls it USERPROFILE.
+pub(crate) fn user_home() -> R<PathBuf> { std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).map_err(e) }
+/// Where the journal lives: Application Support on Apple systems, AppData on Windows.
+fn app_home() -> R<PathBuf> {
+    if cfg!(windows) { return std::env::var("APPDATA").map(|d| PathBuf::from(d).join(FOLDER)).map_err(e); }
+    user_home().map(|h| h.join(if cfg!(target_vendor = "apple") { "Library/Application Support" } else { ".local/share" }).join(FOLDER))
+}
 
 pub(crate) struct App { home: PathBuf, inner: Mutex<Inner>, saved: Mutex<Option<i64>> }
 struct Inner { dir: PathBuf, db: Option<Connection>, problem: Option<String> }
@@ -112,7 +122,7 @@ fn put_candles(s: State<App>, contract: String, rows: Vec<[f64; 6]>, src: i64) -
 fn app_info(s: State<App>) -> R<Value> {
     let mut g = s.inner.lock().map_err(e)?;
     if g.db.is_none() { match open(&s.home, &g.dir) { Ok(d) => { g.db = Some(d); g.problem = None } Err(x) => g.problem = Some(x) } }
-    Ok(json!({"dir": g.dir, "home": s.home, "problem": g.problem, "version": env!("CARGO_PKG_VERSION"), "external": g.dir != s.home, "exe": std::env::current_exe().ok(), "ios": cfg!(target_os = "ios")}))
+    Ok(json!({"dir": g.dir, "home": s.home, "problem": g.problem, "version": env!("CARGO_PKG_VERSION"), "external": g.dir != s.home, "exe": std::env::current_exe().ok(), "ios": cfg!(target_os = "ios"), "windows": cfg!(windows)}))
 }
 /// Resolve a journal-relative path and refuse anything that escapes the data directory.
 fn inside(dir: &Path, rel: &str) -> R<PathBuf> {
@@ -148,7 +158,7 @@ fn list_dir(s: State<App>, rel: String) -> R<Vec<Value>> {
     }
     Ok(out)
 }
-fn downloads() -> R<PathBuf> { if cfg!(feature = "trial") { return Err("Not available in the test version.".into()); } std::env::var("HOME").map(|h| PathBuf::from(h).join("Downloads")).map_err(e) }
+fn downloads() -> R<PathBuf> { if cfg!(feature = "trial") { return Err("Not available in the test version.".into()); } user_home().map(|h| h.join("Downloads")) }
 fn is_performance(n: &str) -> bool { let l = n.to_lowercase(); l.starts_with("performance") && l.ends_with(".csv") && !n.contains('/') }
 /// Tradovate Performance files in Downloads. Nothing else in that folder is reported or readable.
 #[tauri::command(async)]
@@ -170,8 +180,10 @@ fn reveal(s: State<App>, rel: Option<String>) -> R<()> {
 /// Finder on the Mac. On the iPhone the folder is visible in the Files app.
 #[cfg(target_os = "macos")]
 pub(crate) fn show(p: &Path) -> R<()> { std::process::Command::new("/usr/bin/open").arg(p).spawn().map(|_| ()).map_err(e) }
-#[cfg(not(target_os = "macos"))]
-pub(crate) fn show(_: &Path) -> R<()> { Err("Only available on the Mac.".into()) }
+#[cfg(windows)]
+pub(crate) fn show(p: &Path) -> R<()> { std::process::Command::new("explorer").arg(p).spawn().map(|_| ()).map_err(e) }
+#[cfg(not(any(target_os = "macos", windows)))]
+pub(crate) fn show(_: &Path) -> R<()> { Err("Only available on a computer.".into()) }
 /// Sizes of stored images, or null for a file this device does not have.
 #[tauri::command(async)]
 fn file_sizes(s: State<App>, rels: Vec<String>) -> R<Vec<Option<u64>>> { let d = s.inner.lock().map_err(e)?.dir.clone(); rels.iter().map(|r| Ok(fs::metadata(inside(&d, r)?).ok().filter(|m| m.is_file()).map(|m| m.len()))).collect() }
@@ -182,12 +194,14 @@ fn storage(s: State<App>) -> R<Value> {
     Ok(json!({"database": fs::metadata(d.join("mog.sqlite")).map(|m| m.len()).unwrap_or(0), "screenshots": dir_size(&d.join("Screenshots")), "attachments": dir_size(&d.join("Attachments")), "backups": dir_size(&d.join("Backups")), "imports": dir_size(&d.join("Imports"))}))
 }
 
+/// Names inside a backup use / everywhere, so a copy from Windows opens on the Mac and the other way round.
+fn slashes(p: &Path) -> String { p.to_string_lossy().replace('\\', "/") }
 fn add_tree(z: &mut zip::ZipWriter<fs::File>, base: &Path, p: &Path, o: zip::write::FileOptions<()>) -> R<()> {
     if !p.exists() { return Ok(()); }
     for f in fs::read_dir(p).map_err(e)?.flatten() {
         let q = f.path();
         if q.is_dir() { add_tree(z, base, &q, o)?; continue; }
-        z.start_file(q.strip_prefix(base).map_err(e)?.to_string_lossy(), o).map_err(e)?;
+        z.start_file(slashes(q.strip_prefix(base).map_err(e)?), o).map_err(e)?;
         std::io::copy(&mut fs::File::open(&q).map_err(e)?, z).map_err(e)?;
     }
     Ok(())
@@ -218,7 +232,7 @@ fn pack(dir: &Path, tmp: &Path, out: &Path, reason: &str, password: Option<Strin
             for d in dirs { add_tree(&mut z, dir, &dir.join(d), base)?; }
         } else {
             let mut files = vec![(tmp.to_path_buf(), "mog.sqlite".to_string())];
-            fn walk(p: &Path, b: &Path, v: &mut Vec<(PathBuf, String)>) { if let Ok(r) = fs::read_dir(p) { for f in r.flatten() { let q = f.path(); if q.is_dir() { walk(&q, b, v) } else if let Ok(n) = q.strip_prefix(b) { v.push((q.clone(), n.to_string_lossy().into())) } } } }
+            fn walk(p: &Path, b: &Path, v: &mut Vec<(PathBuf, String)>) { if let Ok(r) = fs::read_dir(p) { for f in r.flatten() { let q = f.path(); if q.is_dir() { walk(&q, b, v) } else if let Ok(n) = q.strip_prefix(b) { v.push((q.clone(), slashes(n))) } } } }
             for d in dirs { walk(&dir.join(d), dir, &mut files); }
             for (p, n) in files {
                 z.start_file(n, base.with_aes_encryption(zip::AesMode::Aes256, &pw)).map_err(e)?;
@@ -297,7 +311,7 @@ fn restore(s: &App, path: String, password: Option<String>) -> R<Value> {
 fn move_data_dir(s: State<App>, parent: String) -> R<String> { move_dir(&s, parent) }
 fn move_dir(s: &App, parent: String) -> R<String> {
     let mut g = s.inner.lock().map_err(e)?; let to = PathBuf::from(&parent).join("MOG");
-    if cloud::synced(&to) { return Err("A journal that is open can be damaged in a synced folder. Keep it on this Mac and turn on Save to the cloud instead.".into()); }
+    if cloud::synced(&to) { return Err("A journal that is open can be damaged in a synced folder. Keep it on this computer and turn on Save to the cloud instead.".into()); }
     if to == g.dir { return Err("The journal is already stored there.".into()); }
     let existing = to.join("mog.sqlite").exists();
     if existing { check(&to.join("mog.sqlite"))?; } else {
@@ -313,11 +327,11 @@ fn move_dir(s: &App, parent: String) -> R<String> {
 }
 
 #[tauri::command(async)]
-fn secret_set(name: String, value: String) -> R<()> { security_framework::passwords::set_generic_password(KEYCHAIN, &name, value.trim().as_bytes()).map_err(e) }
+fn secret_set(name: String, value: String) -> R<()> { keys::set(KEYCHAIN, &name, value.trim().as_bytes()).map_err(e) }
 #[tauri::command(async)]
-fn secret_exists(name: String) -> bool { security_framework::passwords::get_generic_password(KEYCHAIN, &name).is_ok() }
+fn secret_exists(name: String) -> bool { keys::get(KEYCHAIN, &name).is_ok() }
 #[tauri::command(async)]
-fn secret_delete(name: String) -> R<()> { security_framework::passwords::delete_generic_password(KEYCHAIN, &name).map_err(e) }
+fn secret_delete(name: String) -> R<()> { keys::delete(KEYCHAIN, &name).map_err(e) }
 
 /// The only outbound client. Host is fixed, the key never reaches the interface, and each call is logged without it.
 #[tauri::command(async)]
@@ -325,7 +339,7 @@ fn massive_get(s: State<App>, path: String) -> R<Value> {
     let on = with_db(&s, |db, _| Ok(db.query_row("SELECT value FROM settings WHERE key='network'", [], |r| r.get::<_, String>(0)).map(|v| v == "true").unwrap_or(false)))?;
     if !on { return Err("Market data requests are turned off in Data Center.".into()); }
     if !path.starts_with("/futures/v1/") { return Err("Request not allowed".into()); }
-    let key = security_framework::passwords::get_generic_password(KEYCHAIN, "massive").map_err(|_| "No Massive API key is saved.".to_string())?;
+    let key = keys::get(KEYCHAIN, "massive").map_err(|_| "No Massive API key is saved.".to_string())?;
     let key = String::from_utf8(key).map_err(e)?;
     let url = format!("https://api.massive.com{path}");
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build().map_err(e)?;
@@ -408,7 +422,7 @@ fn openai(s: State<App>, path: String, body: Option<Value>) -> R<Value> {
     let on = with_db(&s, |db, _| Ok(setting_on(db, "openai")))?;
     if !on { return Err("Questions to OpenAI are turned off.".into()); }
     if !["models", "responses", "images/generations"].contains(&path.as_str()) { return Err("Request not allowed".into()); }
-    let key = String::from_utf8(security_framework::passwords::get_generic_password(KEYCHAIN, "openai").map_err(|_| "No OpenAI key is saved.".to_string())?).map_err(e)?;
+    let key = String::from_utf8(keys::get(KEYCHAIN, "openai").map_err(|_| "No OpenAI key is saved.".to_string())?).map_err(e)?;
     let url = format!("https://api.openai.com/v1/{path}");
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(300)).redirect(reqwest::redirect::Policy::none()).build().map_err(e)?;
     let req = match body { Some(b) if path != "models" => c.post(&url).header("content-type", "application/json").body(b.to_string()), _ => c.get(&url) }.bearer_auth(key.trim());
@@ -429,7 +443,7 @@ fn phone_url(site: &str, what: &str, v: Option<&str>, id: Option<&str>) -> Optio
 }
 /// The key for the phone. It is made in the app and kept in the Keychain.
 #[tauri::command(async)]
-fn phone_key() -> Option<String> { security_framework::passwords::get_generic_password(KEYCHAIN, "phone").ok().and_then(|b| String::from_utf8(b).ok()) }
+fn phone_key() -> Option<String> { keys::get(KEYCHAIN, "phone").ok().and_then(|b| String::from_utf8(b).ok()) }
 /// The mailbox for the phone on the user's own Netlify site. The body is already encrypted when it arrives here.
 #[tauri::command(async)]
 fn phone_sync(s: State<App>, method: String, what: String, token: String, body: Option<String>, v: Option<String>, id: Option<String>) -> R<Value> {
@@ -454,7 +468,7 @@ fn phone_sync(s: State<App>, method: String, what: String, token: String, body: 
 fn ollama(model: String, prompt: String) -> R<String> {
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(240)).no_proxy().build().map_err(e)?;
     let mut t = String::new();
-    c.post("http://127.0.0.1:11434/api/generate").body(json!({"model": model, "prompt": prompt, "stream": false}).to_string()).send().map_err(|_| "Ollama is not running on this Mac.".to_string())?.read_to_string(&mut t).map_err(e)?;
+    c.post("http://127.0.0.1:11434/api/generate").body(json!({"model": model, "prompt": prompt, "stream": false}).to_string()).send().map_err(|_| "Ollama is not running on this computer.".to_string())?.read_to_string(&mut t).map_err(e)?;
     let v: Value = serde_json::from_str(&t).map_err(e)?;
     v["response"].as_str().map(String::from).ok_or_else(|| v["error"].as_str().unwrap_or("No response").to_string())
 }
@@ -496,8 +510,7 @@ pub fn run() {
 }
 #[cfg(not(feature = "floor-check"))]
 fn journal_app() {
-    let home = PathBuf::from(std::env::var("HOME").expect("HOME")).join(FOLDER);
-    let home = std::env::var("MOG_HOME").map(PathBuf::from).unwrap_or(home);
+    let home = std::env::var("MOG_HOME").map(PathBuf::from).unwrap_or_else(|_| app_home().expect("the folder for app data"));
     if std::env::args().any(|a| a == "--mcp") { mcp::serve(&configured_dir(&home)); return; }
     #[cfg(feature = "probe")]
     if std::env::args().any(|a| a == "--icloud-probe") { icloud::probe(); return; }
@@ -507,11 +520,11 @@ fn journal_app() {
     let dir = configured_dir(&home);
     let (db, problem) = match open(&home, &dir) { Ok(d) => (Some(d), None), Err(x) => (None, Some(x)) };
     let b = tauri::Builder::default().plugin(tauri_plugin_notification::init());
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let b = b.plugin(tauri_plugin_dialog::init());
     b
         .manage(App { home, inner: Mutex::new(Inner { dir, db, problem }), saved: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
+        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, google::google_status, google::google_client, google::google_login, google::google_cancel, google::google_key, google::google_leave, google::google_sync, google::open_link, visit::visit_post, visit::visit_poll, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
         .build(tauri::generate_context!()).expect("run MOG")
         .run(|h, ev| match ev {
             #[cfg(target_os = "macos")]
@@ -545,7 +558,7 @@ pub(crate) mod tests {
         restore(&a, p, Some("pw".into())).unwrap(); assert_eq!(val(&a), "old"); assert!(d.join("Screenshots/a.png").exists());
         assert!(fs::read_dir(d.join("Backups")).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("before-restore"))); }
     #[test] fn a_damaged_backup_changes_nothing() { let d = tmp("x"); let a = app(&d); put(&a, "keep"); let f = d.join("bad.mogbackup"); fs::write(&f, b"not a backup").unwrap(); assert!(restore(&a, f.to_string_lossy().into(), None).is_err()); assert_eq!(val(&a), "keep"); }
-    #[test] fn moving_the_journal_keeps_data_and_the_original() { let d = tmp("mv"); let e = tmp("drive"); let a = app(&d); put(&a, "v"); move_dir(&a, e.to_string_lossy().into()).unwrap(); assert_eq!(val(&a), "v"); assert!(d.join("mog.sqlite").exists()); assert_eq!(configured_dir(&d), e.join("MOG")); fs::remove_dir_all(&e).unwrap(); assert!(open(&d, &configured_dir(&d)).is_err()); assert!(!e.exists()); }
+    #[test] fn moving_the_journal_keeps_data_and_the_original() { let d = tmp("mv"); let e = tmp("drive"); let a = app(&d); put(&a, "v"); move_dir(&a, e.to_string_lossy().into()).unwrap(); assert_eq!(val(&a), "v"); assert!(d.join("mog.sqlite").exists()); assert_eq!(configured_dir(&d), e.join("MOG")); drop(a); /* Windows keeps open files. */ fs::remove_dir_all(&e).unwrap(); assert!(open(&d, &configured_dir(&d)).is_err()); assert!(!e.exists()); }
     #[test] fn downloads_only_offers_performance_files() { assert!(is_performance("Performance.csv") && is_performance("Performance (2).csv")); for n in ["tax.csv", "Performance.pdf", "performance/../x.csv"] { assert!(!is_performance(n)); } }
     #[test] fn paths_cannot_escape() { assert!(inside(Path::new("/x"), "../a").is_err()); assert!(inside(Path::new("/x"), "/a").is_err()); assert!(inside(Path::new("/x"), "a/b").is_ok()); }
     #[test] fn raw_history_is_immutable() { let d = tmp("i"); let c = open(&d, &d).unwrap(); c.execute_batch("INSERT INTO imports VALUES('i','f','s','a','{}',NULL,1,1,0,0,'ok',0); INSERT INTO import_rows VALUES('r','i',1,'x',NULL)").unwrap(); assert!(c.execute("UPDATE import_rows SET raw='y'", []).is_err()); }

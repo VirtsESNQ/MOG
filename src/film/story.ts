@@ -1,19 +1,17 @@
-import { contracts, lotsOf, priceAt, names, weekNo, WHEN, type Recap, type Run } from './recap.ts';
+import { contracts, lotsOf, priceAt, names, weekNo, WHEN, type Recap } from './recap.ts';
 import { chart, clamp, clock, dollars, fit, font, inn, lerp, out, back, price, sign, signed, soft, span, text, tracked, typed, wrap, type G, type Ink } from './draw.ts';
-import { put, type Props } from './props.ts';
-import { calm, type Fx } from './lens.ts';
-import type { FilmFace } from '../ui/cast.ts';
+import { put } from './props.ts';
+import type { Fx } from './lens.ts';
+import { B as BEAT, assemble, keys, type Make, type Film, type Scene } from './cut.ts';
+import { STYLES } from './styles.ts';
 /** The edit. Every scene lasts whole beats, every cut and every typed letter is an event the music plays. Same numbers in, same film out. */
-export const BPM = 126, B = 60 / BPM;
-export type Ev = { t: number; k: 'key' | 'hit' | 'in' | 'win' | 'loss' | 'rise' | 'pop' | 'tick'; v?: number };
-export type Film = { dur: number; w: number; h: number; ev: Ev[]; full: [number, number][]; draw: (g: G, t: number) => Fx; win: boolean };
-export type Make = { x: Recap; runs: Run[]; props: Props; faces: Map<string, FilmFace>; ink: Ink; w: number; h: number; money: boolean };
-type Scene = { b: number; draw: (g: G, t: number, u: number, fx: Fx) => void; ev?: (at: number) => Ev[]; full?: boolean };
+export { B, BPM, type Ev, type Film, type Make, type Style } from './cut.ts';
 const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'], count = (n: number, w: string): string => `${NUM[n] ?? n} ${w}${n === 1 ? '' : 's'}`;
-const keys = (s: string, at: number, dur: number): Ev[] => [...s].map((c, i) => ({ t: at + i / s.length * dur, k: 'key' as const, v: c === ' ' ? 0 : 1 }));
 /** R leads. When R and dollars point in opposite directions, or there is no R, the money decides, as long as it may be shown. */
 export const byMoney = (x: Recap, money: boolean): boolean => (money && x.r * x.net < 0) || (Math.abs(x.r) < .005 && Math.abs(x.net) > .01), result = (x: Recap, money: boolean): number => byMoney(x, money) ? x.net : x.r;
-export function makeFilm({ x, runs, props, faces, ink, w: W, h: H, money }: Make): Film {
+/** The same numbers in one of five looks. */
+export const makeFilm = (m: Make): Film => m.style && m.style !== 'mog' ? STYLES[m.style]({ ...m, beat: m.beat ?? BEAT }, result(m.x, m.money), byMoney(m.x, m.money)) : original(m);
+function original({ x, runs, props, faces, ink, w: W, h: H, money, beat: B = BEAT }: Make): Film {
   const wide = W > H, m = Math.min(W, H), cx = W / 2, cy = H / 2, nm0 = names(x.key, x.kind), nm = x.kind === 'week' ? { ...nm0, sub: nm0.big, big: `Week ${weekNo(x.key)}` } : nm0, cash = byMoney(x, money), val = result(x, money), win = val >= 0, col = win ? ink.up : ink.down, S: Scene[] = [], bg = (g: G, c: string): void => { g.fillStyle = c; g.fillRect(0, 0, W, H); }, PAPER = '#ececee', NIGHT = '#050608', unit = x.kind === 'day' ? 'day' : x.kind;
   const paper = (g: G): void => { const q = g.createRadialGradient(cx, cy, m * .2, cx, cy, Math.max(W, H) * .75); q.addColorStop(0, '#f6f6f7'); q.addColorStop(1, '#d9d9dd'); g.fillStyle = q; g.fillRect(0, 0, W, H); }, exit = (u: number, fx: Fx, at = .86): void => { if (u > at) { const k = (u - at) / (1 - at); fx.zoom = inn(k, 2) * .35; fx.split = .002 + inn(k) * .02; } }, enter = (t: number, fx: Fx, s = .22): void => { const k = 1 - clamp(t / s); fx.zoom = Math.max(fx.zoom, k * k * .3); fx.split += k * .012; };
   // 1. The date: typed on paper, then taken apart by the tracker.
@@ -65,7 +63,6 @@ export function makeFilm({ x, runs, props, faces, ink, w: W, h: H, money }: Make
   // 9. The sign. It begins with a bar, so the scene before it is held a little longer when needed.
   const rest = S.reduce((n, s) => n + s.b, 0) % 4; if (rest) S.at(-1)!.b += 4 - rest;
   S.push({ b: 8, full: false, ev: at => [{ t: at, k: 'hit', v: 1 }, { t: at + B * 3, k: 'rise', v: B }, { t: at + B * 4, k: 'hit', v: 1 }], draw: (g, t, _u, fx) => { if (t < B * 4) { bg(g, NIGHT); const s = Math.round(m / 260 * .8), k = t / (B * 4); put(g, props.mark, k * .5 + .05, cx, cy, Math.max(2, s)); fx.glyph = clamp(1.15 - k * 1.6); fx.cell = m / 54; fx.glow = .7; fx.bend = .3 * (1 - out(k)); enter(t, fx, .2); exit(k, fx, .9); } else { const k = t - B * 4; paper(g); sign(g, cx, cy - m * .03, m * .13 * lerp(1.12, 1, out(k / .6)), '#0b0d10'); g.globalAlpha = clamp((k - .25) * 3); text(g, 'Motion Over Genius', cx, cy + m * .13, m * .042, { al: 'center', col: '#0b0d10' }); text(g, nm.long, cx, cy + m * .185, m * .028, { al: 'center', w: 400, col: '#666' }); g.globalAlpha = 1; fx.dark = .1; fx.glow = 0; fx.flash = Math.max(0, .9 - k * 3); } } });
-  const at: number[] = []; let t0 = 0; for (const s of S) { at.push(t0); t0 += s.b * B; } const dur = t0, ev = S.flatMap((s, i) => s.ev?.(at[i]!) ?? []).filter(e => e.t < dur).sort((a, b) => a.t - b.t), full: [number, number][] = []; S.forEach((s, i) => { if (!s.full) return; const a = at[i]!, b = a + s.b * B, l = full.at(-1); if (l && Math.abs(l[1] - a) < .001) l[1] = b; else full.push([a, b]); });
-  return { dur, w: W, h: H, ev, full, win, draw(g, t) { let i = S.length - 1; while (i && at[i]! > t + 1e-6) i--; const s = S[i]!, lt = Math.max(0, t - at[i]!), fx = calm(); g.save(); g.globalAlpha = 1; g.setLineDash([]); g.lineCap = 'butt'; s.draw(g, lt, clamp(lt / (s.b * B)), fx); g.restore(); return fx; } };
+  return assemble(S, W, H, win, B);
 }
 export { wrap };

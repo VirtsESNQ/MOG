@@ -53,6 +53,6 @@ export function cue(h: Heard, lead: number, total: number, peak = h.peaks[0] ?? 
 }
 /** The same film, played to the beats of the song instead of its own. */
 export function follow(f: Film, c: Cue): Film {
-  const n = c.at.length - 1, out = (t: number): number => { const k = Math.max(0, Math.min(n - 1, Math.floor(t / B + 1e-9))), a = c.at[k]!; return a + (c.at[k + 1]! - a) * (t / B - k); }, inn = (t: number): number => { let a = 0, z = n; while (z - a > 1) { const m = (a + z) >> 1; if (c.at[m]! <= t) a = m; else z = m; } return (a + (t - c.at[a]!) / (c.at[a + 1]! - c.at[a]!)) * B; };
+  const B = f.beat, n = c.at.length - 1, out = (t: number): number => { const k = Math.max(0, Math.min(n - 1, Math.floor(t / B + 1e-9))), a = c.at[k]!; return a + (c.at[k + 1]! - a) * (t / B - k); }, inn = (t: number): number => { let a = 0, z = n; while (z - a > 1) { const m = (a + z) >> 1; if (c.at[m]! <= t) a = m; else z = m; } return (a + (t - c.at[a]!) / (c.at[a + 1]! - c.at[a]!)) * B; };
   return { ...f, dur: out(f.dur), ev: f.ev.map(e => ({ ...e, t: out(e.t), v: e.k === 'rise' && e.v ? out(e.t + e.v) - out(e.t) : e.v })), full: f.full.map(([a, b]) => [out(a), out(b)]), draw: (g, t) => f.draw(g, inn(t)) };
 }

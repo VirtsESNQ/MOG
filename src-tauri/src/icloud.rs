@@ -21,13 +21,13 @@ pub fn icloud_status() -> Value { let (state, user) = ck::status(); json!({"stat
 pub fn icloud_login(fresh: String) -> R<()> {
     if fresh.len() != 43 || !fresh.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') { return Err("Invalid key".into()); }
     let k = ck::key(&fresh)?;
-    security_framework::passwords::set_generic_password(KEYCHAIN, &secret(), k.as_bytes()).map_err(e)
+    crate::keys::set(KEYCHAIN, &secret(), k.as_bytes()).map_err(e)
 }
 #[tauri::command(async)]
-pub fn icloud_key() -> Option<String> { security_framework::passwords::get_generic_password(KEYCHAIN, &secret()).ok().and_then(|b| String::from_utf8(b).ok()) }
+pub fn icloud_key() -> Option<String> { crate::keys::get(KEYCHAIN, &secret()).ok().and_then(|b| String::from_utf8(b).ok()) }
 /// wipe: also deletes the copy and the key in iCloud.
 #[tauri::command(async)]
-pub fn icloud_leave(wipe: bool) -> R<()> { if wipe { ck::wipe()?; } let _ = security_framework::passwords::delete_generic_password(KEYCHAIN, &secret()); Ok(()) }
+pub fn icloud_leave(wipe: bool) -> R<()> { if wipe { ck::wipe()?; } let _ = crate::keys::delete(KEYCHAIN, &secret()); Ok(()) }
 #[tauri::command(async)]
 pub fn icloud_sync(s: State<App>, method: String, what: String, body: Option<String>, v: Option<String>, id: Option<String>) -> R<Value> {
     if !with_db(&s, |db, _| Ok(setting_on(db, "full") && db.query_row("SELECT value FROM settings WHERE key='syncVia'", [], |r| r.get::<_, String>(0)).is_ok_and(|x| x == "\"icloud\"")))? { return Err("iCloud sync is off.".into()); }
@@ -151,6 +151,20 @@ mod ck {
     pub fn delete(name: &str) -> R<Reply> { let d = db()?; match patient(|| wait(|tx| unsafe { d.deleteRecordWithID_completionHandler(&rid(name), &RcBlock::new(move |_: *mut CKRecordID, x: *mut NSError| { let _ = tx.send(Pass(fail(x).map_or(Ok(()), Err))); })) })) { Ok(()) | Err((11 | 26, _)) => Ok(reply(204)), Err(x) => Err(text(x.0)) } }
 }
 
+/// Windows has no iCloud of its own for apps. Everything answers "missing", so the rest of MOG needs no special case.
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+mod ck {
+    use super::{Reply, R};
+    const NO: &str = "iCloud sign-in works on Mac, iPhone and iPad. On Windows, sign in with Google.";
+    pub fn status() -> (&'static str, Option<String>) { ("missing", None) }
+    pub fn key(_: &str) -> R<String> { Err(NO.into()) }
+    pub fn wipe() -> R<()> { Err(NO.into()) }
+    pub fn get_full(_: Option<i64>) -> R<Reply> { Err(NO.into()) }
+    pub fn put_full(_: i64, _: &[u8]) -> R<Reply> { Err(NO.into()) }
+    pub fn get(_: &str) -> R<Reply> { Err(NO.into()) }
+    pub fn put(_: &str, _: &[u8]) -> R<Reply> { Err(NO.into()) }
+    pub fn delete(_: &str) -> R<Reply> { Err(NO.into()) }
+}
 #[cfg(test)]
 mod tests {
     #[test] fn piece_names_are_checked() { assert!(super::is_id(&"a1".repeat(32))); for x in ["", "../key", "journal"] { assert!(!super::is_id(x)); } assert!(!super::is_id(&"A".repeat(64))); }

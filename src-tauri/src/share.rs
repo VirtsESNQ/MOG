@@ -47,6 +47,15 @@ fn open(w: WebviewWindow, p: std::path::PathBuf) -> R<()> {
 #[cfg(not(target_os = "ios"))]
 fn open(_: WebviewWindow, _: std::path::PathBuf) -> R<()> { Err("Only available on the iPhone.".into()) }
 
+/// Opens a web page in Safari. `google::browse` has checked the address.
+#[cfg(target_os = "ios")]
+pub fn browse(url: &str) -> R<()> {
+    use objc2_foundation::{NSDictionary, NSString, NSURL};
+    let u = url.to_string();
+    dispatch2::DispatchQueue::main().exec_async(move || unsafe { let Some(mt) = objc2::MainThreadMarker::new() else { return }; if let Some(u) = NSURL::URLWithString(&NSString::from_str(&u)) { objc2_ui_kit::UIApplication::sharedApplication(mt).openURL_options_completionHandler(&u, &NSDictionary::new(), None); } });
+    Ok(())
+}
+
 /// Clock and battery at the top stay readable on the chosen theme.
 #[tauri::command]
 #[allow(unused_variables)]

@@ -10,7 +10,7 @@ const HIST: &str = "https://hist.databento.com/v0/";
 const MOST: f64 = 120.0;
 const DAYS: i64 = 170;
 
-fn key(name: &str, who: &str) -> R<String> { String::from_utf8(security_framework::passwords::get_generic_password(KEYCHAIN, name).map_err(|_| format!("No {who} key is saved."))?).map_err(e) }
+fn key(name: &str, who: &str) -> R<String> { String::from_utf8(crate::keys::get(KEYCHAIN, name).map_err(|_| format!("No {who} key is saved."))?).map_err(e) }
 fn online(s: &State<App>) -> R<()> { if with_db(s, |db, _| Ok(setting_on(db, "network")))? { Ok(()) } else { Err("Market data requests are turned off in Data Center.".into()) } }
 fn log(s: &State<App>, url: &str, st: u16, n: i64, err: Option<&str>) -> R<()> { with_db(s, |db, _| db.execute("INSERT INTO network_log(ts,url,status,bytes,error) VALUES(?1,?2,?3,?4,?5)", rusqlite::params![now(), url, st, n, err]).map_err(e)).map(|_| ()) }
 fn client(secs: u64) -> R<reqwest::blocking::Client> { reqwest::blocking::Client::builder().timeout(Duration::from_secs(secs)).redirect(reqwest::redirect::Policy::none()).user_agent(concat!("MOG/", env!("CARGO_PKG_VERSION"))).build().map_err(e) }

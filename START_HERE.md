@@ -1,54 +1,39 @@
-# Make MOG your own on Windows
+# MOG on Windows
 
-MOG is a private trading journal with a walkable 3D trading floor. This is the source code of the Mac version 1.39.1. There is no journal, no account and no API key in here. You start empty.
+MOG is a private trading journal with a walkable 3D trading floor. There is no journal, no account and no API key in this project. You start empty, and your journal stays on your computer in `%APPDATA%\MOG`.
 
-**It has never been built or run on Windows.** The interface, statistics, charts and 3D floor are web code and should mostly carry over. The native part (Rust) needs the changes below before it compiles.
+## Just use it
+Open [Actions](https://github.com/VirtsESNQ/MOG/actions), click the newest green run and download “MOG-Windows-Installer” (you need to be signed in to GitHub). The installer is not signed, so Windows asks before it runs: More info, Run anyway.
 
-## The easy way
-1. Unzip this somewhere simple, for example `C:\dev\MOG`.
-2. Open the folder in a coding AI that can work on your files (Codex, Claude Code, Cursor).
-3. Send it this:
-
-> Read START_HERE.md and README.md. Get the browser preview running first. Then port MOG to Windows as listed in START_HERE.md, run all tests, and build an installer. Test only with the invented fixture data. Tell me honestly what does not work.
-
-## You need
-- Node.js 24
+## Build it
+You need:
+- Node.js 24 and Git
 - Rust (rustup, MSVC toolchain)
-- Visual Studio Build Tools with "Desktop development with C++"
+- Visual Studio Build Tools with “Desktop development with C++”
 - WebView2, already there on Windows 11
 
-## See it first, without Rust
 ```
 npm ci
-mkdir .testenv
+npx tauri build
+```
+The installer is then in `src-tauri\target\release\bundle\nsis`.
+
+See it without Rust, on invented trades:
+```
+npm ci
 node dev/fixtures.ts
 npm run dev
 ```
-Open http://localhost:5199/?env=fixtures. All trades there are invented.
+Open http://localhost:5199/?env=fixtures.
 
-## What to change for Windows
-1. **Keys.** `security-framework` in `src-tauri/Cargo.toml` is Apple only and used in `lib.rs`, `icloud.rs` and `orders.rs`. Put get, set and delete behind one small module and use Windows Credential Manager there, for example with the `keyring` crate. Never write keys into a file or the database.
-2. **Folders.** `lib.rs` reads `HOME` and stops without it, and uses `Library/Application Support/MOG`. Use `%APPDATA%\MOG`. `downloads()` and `cloud.rs` read `HOME` as well.
-3. **iCloud.** `icloud.rs` talks to CloudKit, which is Apple only. Hide it. `cloud.rs` looks for cloud folders in Mac locations, so add OneDrive, Google Drive and Dropbox paths or let the user pick a folder.
-4. **Opening files.** `show()` in `lib.rs` uses `/usr/bin/open`. Use `explorer` on Windows.
-5. **File dialog.** `tauri-plugin-dialog` is only a dependency and only registered on macOS. Do both for Windows too, and check `src-tauri/capabilities`.
-6. **File names and paths.** Look for hard-coded `/`, and for characters Windows does not allow, such as `:`.
-7. **Window.** `titleBarStyle: Overlay` is a Mac setting. Check that the top bar does not leave room for Mac buttons.
-8. **Installer.** In `src-tauri/tauri.conf.json` set the bundle target to `nsis`, add `icons/icon.ico`, choose your own `identifier`, then run `npx tauri build`.
-9. **Shortcuts and texts.** Show Ctrl instead of ⌘, and replace Mac, Finder and Keychain in the texts.
-10. **WebView2 is Chromium, the Mac uses WebKit.** Check mouse capture in the 3D floor, video export of Wrapped, sound and the live broadcasts.
+## Work on it
+[CLAUDE.md](CLAUDE.md) says how we work together. Claude Code reads it by itself.
 
-`scripts/` holds the Mac and iPhone build scripts. The iPhone project is not included.
-
-Checks: `npx tsc --noEmit`, `npx vitest run`, and `cargo test --lib` in `src-tauri`.
-
-## Keep these
-- Everything stays on your computer. Market data requests send only instruments, dates and keys.
-- MOG never places orders.
-- Updates must never delete or replace the journal.
-
-## Make it yours
-Colours and themes are in Settings. For more, start in `src/app.css`, `src/ui/`, `src/pages/` and `src/floor/`.
+## Different on Windows
+- iCloud sign-in is only for Apple devices. Google Drive, OneDrive and iCloud for Windows work as a place for copies.
+- Keys are in the Windows Credential Manager.
+- Shortcuts use Ctrl instead of ⌘.
+- The tests and the build run on Windows for every change. How it looks and feels there has to be checked by a person on Windows, above all: mouse capture in the 3D floor, video export of Wrapped, sound and the live broadcasts.
 
 ## Sound
 - The opening bell is "NYSEBell.wav" by tahur1976, Freesound 380490, CC0.

@@ -1,19 +1,19 @@
 import { useEffect } from 'react';
-import { get, go, goBack, modal, redo, set, setSetting, toast, undo } from './store.ts';
+import { get, go, goBack, modal, onWindows, redo, set, setSetting, toast, undo } from './store.ts';
 import { useLatest } from '../ui/kit.tsx';
 export type Act = { id: string; label: string; keys: string; group: string; run?: () => void };
 type PageDef = [id: string, name: string, what: string];
 /** The first group is the menu. Everything else lives one level deeper under More, with a line that says what it is for. */
 export const PAGES: { group: string; items: PageDef[] }[] = [
   { group: 'Every day', items: [['home', 'Home', 'Today, what to do next and all your key figures and charts'], ['log', 'Trades', 'Every trade in one list'], ['review', 'Chart Review', 'Entry, exit and your drawings on the chart'], ['calendar', 'Calendar', 'Your days, green and red'], ['journal', 'Journal', 'Your notes for each day'], ['wrapped', 'Wrapped', 'Your day, week or month as a film or image']] },
-  { group: 'Get better', items: [['edge', 'Weekly Edge Report', 'What to keep, stop and test this week'], ['mistakes', 'Mistakes', 'What each mistake costs you'], ['psychology', 'Psychology', 'How your mood changes your results'], ['risk', 'Risk Management', 'Your rules, limits, goals and position size'], ['strategies', 'Strategies', 'Your setups and which of them work'], ['playbook', 'Playbook', 'Example trades, missed trades and screenshots']] },
+  { group: 'Get better', items: [['learn', 'Learning', 'What you learned, what to study next and how you trade right now'], ['backtest', 'Backtests', 'Write down manual backtests like in a sheet, with the numbers done for you'], ['edge', 'Weekly Edge Report', 'What to keep, stop and test this week'], ['mistakes', 'Mistakes', 'What each mistake costs you'], ['psychology', 'Psychology', 'How your mood changes your results'], ['risk', 'Risk Management', 'Your rules, limits, goals and position size'], ['strategies', 'Strategies', 'Your setups and which of them work'], ['playbook', 'Playbook', 'Example trades, missed trades and screenshots']] },
   { group: 'Look back', items: [['floor', '3D mode', 'Walk through your journal as a trading floor, with charts of many markets'], ['replay', 'Replay', 'Play a day again, candle by candle, or practise'], ['time', 'Time Machine', 'One day minute by minute, with what you felt'], ['pixels', 'Year in Pixels', 'The whole year at a glance'], ['records', 'Personal Records', 'Your best streaks and milestones']] },
   { group: 'All the numbers', items: [['analytics', 'Analytics', 'Results by time, setup, direction and more'], ['lab', 'Statistics Lab', 'Ask your own questions, test exits, order flow'], ['reports', 'Reports', 'PDF, Excel and CSV']] },
-  { group: 'Set up', items: [['accounts', 'Accounts', 'Balances, limits and payouts'], ['data', 'Data Center', 'Imports, candles, backups and your devices'], ['settings', 'Settings', 'Look, sounds, shortcuts and your usual stop']] }];
+  { group: 'Set up', items: [['money', 'Money', 'Payouts, prop firm fees and software, and what is left'], ['accounts', 'Accounts', 'Balances, limits and payouts'], ['data', 'Data Center', 'Imports, candles, backups and your devices'], ['settings', 'Settings', 'Look, sounds, shortcuts and your usual stop']] }];
 export const MAIN = PAGES[0]!.items, isMain = (p: string): boolean => MAIN.some(x => x[0] === p);
 export const title = (p: string): string => p === 'more' ? 'More' : PAGES.flatMap(g => g.items).find(x => x[0] === p)?.[1] ?? p;
 /** Pages that do not use the date, instrument and strategy filters. */
-export const LOCAL = ['home', 'more', 'settings', 'data', 'review', 'replay', 'journal', 'accounts', 'edge', 'wrapped', 'time', 'pixels', 'records', 'floor'], NOACC = ['settings', 'data', 'more'];
+export const LOCAL = ['learn', 'backtest', 'money', 'home', 'more', 'settings', 'data', 'review', 'replay', 'journal', 'accounts', 'edge', 'wrapped', 'time', 'pixels', 'records', 'floor'], NOACC = ['learn', 'backtest', 'money', 'settings', 'data', 'more'];
 /** Pages register what “export” means for them. */
 export const pageExport: { run: (() => void) | null } = { run: null };
 export const useExport = (f: () => void): void => { const r = useLatest(f); useEffect(() => { const g = (): void => r.current(); pageExport.run = g; return () => { if (pageExport.run === g) pageExport.run = null; }; }, []); };
@@ -26,7 +26,7 @@ export const ACTS: Act[] = [
   { id: 'down', label: 'Next trade', keys: 'arrowdown', group: 'Trade log and review' }, { id: 'up', label: 'Previous trade', keys: 'arrowup', group: 'Trade log and review' }, { id: 'openrow', label: 'Open the selected trade', keys: 'enter', group: 'Trade log and review' }, { id: 'pick', label: 'Select the row', keys: 'x', group: 'Trade log and review' }];
 export const keyOf = (id: string): string => get().s.keys[id] ?? ACTS.find(a => a.id === id)!.keys;
 export const combo = (e: KeyboardEvent | React.KeyboardEvent): string => { const k = e.key === ' ' ? 'space' : e.key.toLowerCase(); return [e.metaKey || e.ctrlKey ? 'mod' : '', e.altKey ? 'alt' : '', e.shiftKey && (k.length > 1 || e.metaKey || e.ctrlKey || /[a-z]/.test(k)) ? 'shift' : '', k].filter(Boolean).join('+'); };
-export const pretty = (k: string): string => k.split('+').map(x => ({ mod: '⌘', shift: '⇧', alt: '⌥', space: 'Space', arrowright: '→', arrowleft: '←', arrowup: '↑', arrowdown: '↓', enter: '↩' })[x] ?? x.toUpperCase()).join('');
+export const pretty = (k: string): string => k.split('+').map(x => ({ ...(onWindows() ? { mod: 'Ctrl', shift: 'Shift', alt: 'Alt' } : { mod: '⌘', shift: '⇧', alt: '⌥' }), space: 'Space', arrowright: '→', arrowleft: '←', arrowup: '↑', arrowdown: '↓', enter: '↩' })[x] ?? x.toUpperCase()).join(onWindows() ? '+' : '');
 export const typing = (e: Event): boolean => { const t = e.target as HTMLElement; return /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable; };
 export function globalKeys(e: KeyboardEvent): void { const c = combo(e), t = typing(e), a = ACTS.find(x => x.run && keyOf(x.id) === c); if (!a) { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.dlg,.pop')) { if (get().panel) set({ panel: null }); } return; } if (!c.includes('mod') && t) return; if (t && (a.id === 'undo' || a.id === 'redo')) return; if (get().modal && a.id !== 'undo' && a.id !== 'redo') { e.preventDefault(); return; } e.preventDefault(); a.run!(); }
 /** Page-level keys. Handlers are matched by action id, so customised bindings apply. */

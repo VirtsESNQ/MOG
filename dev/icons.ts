@@ -1,0 +1,20 @@
+/** Draws the menu icons for Learning, Money and Backtests: small solid models, lit from the upper left, in seven tones. Run: node dev/icons.ts */
+import { writeFileSync } from 'node:fs';
+import { deflateSync, crc32 } from 'node:zlib';
+type V = [number, number, number]; type Hit = [dist: number, accent: 0 | 1];
+const { hypot, max, min, abs, sin, cos, PI } = Math, len = (v: V): number => hypot(...v), N = 36, S = 4;
+const ball = (p: V, c: V, r: number): number => len([p[0] - c[0], p[1] - c[1], p[2] - c[2]]) - r, cyl = (p: V, x: number, z: number, y0: number, y1: number, r: number, e = .03): number => { const a = hypot(p[0] - x, p[2] - z) - r + e, b = abs(p[1] - (y0 + y1) / 2) - (y1 - y0) / 2 + e; return min(max(a, b), 0) + hypot(max(a, 0), max(b, 0)) - e; }, box = (p: V, c: V, h: V, e = .03): number => { const q = p.map((v, i) => abs(v - c[i]!) - h[i]! + e) as V; return len(q.map(v => max(v, 0)) as V) + min(max(...q), 0) - e; };
+const best = (...l: Hit[]): Hit => l.reduce((a, b) => b[0] < a[0] ? b : a);
+const MODELS: Record<string, (p: V) => Hit> = {
+  bulb: p => best([min(ball(p, [0, .32, 0], .6), cyl(p, 0, 0, -.5, -.1, .3, .1)), 1], [min(cyl(p, 0, 0, -.62, -.46, .34), cyl(p, 0, 0, -.8, -.66, .31), cyl(p, 0, 0, -.96, -.84, .22)), 0]),
+  coins: p => best(...[0, 1, 2, 3, 4].map((i): Hit => [cyl(p, -.34 + (i % 2) * .04, -.18, -.85 + i * .29, -.62 + i * .29, .47), i % 2 ? 1 : 0]), ...[0, 1].map((i): Hit => [cyl(p, .5, .42, -.85 + i * .29, -.62 + i * .29, .44), i ? 0 : 1])),
+  tubes: p => best([min(box(p, [0, .12, 0], [.98, .07, .34]), box(p, [0, -.84, 0], [.98, .08, .38]), box(p, [-.9, -.36, 0], [.08, .5, .3]), box(p, [.9, -.36, 0], [.08, .5, .3])), 0], ...[-.52, 0, .52].map((x, i): Hit => [min(cyl(p, x, .06, -.5, .74 - i * .0, .19), ball(p, [x, -.5, .06], .19)), p[1] < [.34, -.1, .54][i]! ? 1 : 0])),
+};
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+for (const [name, f] of Object.entries(MODELS)) {
+  const ya = -.62, pi = .5, turn = (v: V): V => { const y = v[1] * cos(pi) - v[2] * sin(pi), z = v[1] * sin(pi) + v[2] * cos(pi); return [v[0] * cos(ya) + z * sin(ya), y, -v[0] * sin(ya) + z * cos(ya)]; }, L = turn([-.5, .62, .6]), ll = len(L), raw = Buffer.alloc((N * 4 + 1) * N);
+  const at = (x: number, y: number): [number, number] | null => { const o = turn([x, y, 3]), d = turn([0, 0, -1]); let t = 0; for (let i = 0; i < 90 && t < 6; i++) { const p = o.map((v, k) => v + d[k]! * t) as V, [h, a] = f(p); if (h < .002) { const e = .004, n = [0, 1, 2].map(k => { const q = [...p] as V, r = [...p] as V; q[k]! += e; r[k]! -= e; return f(q)[0] - f(r)[0]; }) as V, nl = len(n), dot = n.reduce((s, v, k) => s + v / nl * L[k]! / ll, 0); let sh = 1; for (let k = .06, j = 0; j < 30 && k < 3; j++) { const q = f(p.map((v, m) => v + n[m]! / nl * .02 + L[m]! / ll * k) as V)[0]; if (q < .004) { sh = .35; break; } k += max(.02, q); } return [.12 + .8 * max(0, dot) * sh + .5 * max(0, dot) ** 14 * sh + .1 * max(0, n[1] / nl), a]; } t += h; } return null; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let n = 0, s = 0, a = 0; for (let j = 0; j < S * S; j++) { const r = at((x + (j % S + .5) / S - N / 2) / N * 2.75, -(y + (Math.floor(j / S) + .5) / S - N / 2) / N * 2.75); if (r) { n++; s += r[0]; a += r[1]; } } if (n < S * S / 2) continue; const k = y * (N * 4 + 1) + 1 + x * 4, tone = max(1, min(7, Math.floor(1 + s / n * 6.2 + BAYER[y % 4 * 4 + x % 4]! / 16))); raw[k] = tone * 32; raw[k + 1] = a > n / 2 ? 255 : 0; raw[k + 3] = 255; }
+  const part = (t: string, d: Buffer): Buffer => { const b = Buffer.concat([Buffer.from(t), d]), l = Buffer.alloc(4), c = Buffer.alloc(4); l.writeUInt32BE(d.length); c.writeUInt32BE(crc32(b)); return Buffer.concat([l, b, c]); }, head = Buffer.alloc(13); head.writeUInt32BE(N, 0); head.writeUInt32BE(N, 4); head[8] = 8; head[9] = 6;
+  writeFileSync(`src/art/icons/${name}.png`, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), part('IHDR', head), part('IDAT', deflateSync(raw)), part('IEND', Buffer.alloc(0))]));
+}
