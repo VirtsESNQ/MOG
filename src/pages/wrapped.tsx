@@ -5,7 +5,8 @@ import { sum } from '../core/metrics.ts';
 import { fromU } from '../core/money.ts';
 import { hhmm, NY } from '../core/time.ts';
 import { contracts, keyOfDay, kindOf, lotsOf, names, recapOf, starring, stepsOf, type Kind, type Recap, type Run } from '../film/recap.ts';
-import { facesOf, inkOf, plates, props, runsOf } from '../film/load.ts';
+import type { Fact } from '../film/news.ts';
+import { extraOf, facesOf, inkOf, plates, props, runsOf } from '../film/load.ts';
 import { makeFilm, result, type Film } from '../film/story.ts';
 import { Look, LOOKS } from '../film/looks.tsx';
 import { makeLens, type Lens } from '../film/lens.ts';
@@ -26,7 +27,7 @@ import { Btn, Empty, Page, Panel, Seg, Sel, Spin, Toggle, cx, center } from '../
 import { Candle, lookOf } from '../ui/moods.tsx';
 import { useBroken } from './edge.tsx';
 import type { FilmFace } from '../ui/cast.ts';
-type Cast = { x: Recap; runs: Run[]; props: Props; faces: Map<string, FilmFace>; plates: Map<string, HTMLImageElement>; ink: Ink };
+type Cast = { x: Recap; runs: Run[]; props: Props; faces: Map<string, FilmFace>; plates: Map<string, HTMLImageElement>; ink: Ink; extra: Fact[] };
 const mmss = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, SIZE: Record<string, [number, number]> = { tall: [1080, 1920], wide: [1920, 1080] };
 /** The film, live. Same pictures as the export, drawn at half the size, with the soundtrack as its clock. */
 function Stage({ film, track, own, cue, pending }: { film: Film; track: Exclude<Track, 'auto'>; own: AudioBuffer | null; cue: Cue | null; pending: boolean }) {
@@ -65,7 +66,8 @@ export function Wrapped({ id }: { id?: string }) {
   const last = useMemo(() => all.reduce((a, t) => t.exit_ts != null && t.trading_date > a ? t.trading_date : a, '') || today(), [all]), [kind, sk] = useState<Kind>(id ? kindOf(id) : 'day'), [key, sy] = useState(id ?? last), pick = useCallback((k: Kind, v: string) => { sk(k); sy(v); }, []); useEffect(() => { if (id) pick(kindOf(id), id); }, [id, pick]);
   const list = useMemo(() => { const m = new Map<string, { r: number; net: number }>(), v = recapOf(all, [], [], F, labels, sl, 'day', last).v; for (const t of all) { if (t.exit_ts == null) continue; const k = keyOfDay(t.trading_date, kind), o = m.get(k) ?? { r: 0, net: 0 }; o.r += v.f(t) ?? 0; o.net += t.net_u; m.set(k, o); } return [...m].sort((a, b) => a[0].localeCompare(b[0])); }, [all, F, labels, sl, kind, last]);
   const x = useMemo(() => recapOf(all, days, broken, F, labels, sl, kind, key), [all, days, broken, F, labels, sl, kind, key]), [cast, sc] = useState<Cast | null>(null), [view, sv] = useState<'film' | 'image'>('film'), [own, so] = useState<{ id: string; b: AudioBuffer; h: Heard | null } | null>(null), [adding, sa] = useState(false), songs = useStore(s => s.s.songs), mine = useStore(s => s.s.songs.find(o => o.id === s.s.song)), file = useRef<HTMLInputElement>(null), [prog, sp] = useState<number | null>(null), stop = useRef(false), [img, si] = useState('');
-  useEffect(() => { let live = true; if (!x.ts.length) { sc(null); return; } const ink = inkOf(); void Promise.all([runsOf(x, starring(x)), props(ink), facesOf([...new Set([...x.felt.slice(0, 4), ...starring(x).flatMap(t => (x.moods[t.id] ?? []).map(m => m.n))])]), plates()]).then(([runs, pr, faces, pl]) => { if (live) sc({ x, runs, props: pr, faces, plates: pl, ink }); }, e => { if (live) toast(e, 'error'); }); return () => { live = false; }; }, [x, up, down]);
+  const days0 = useMemo(() => recapOf(all, days, [], F, labels, sl, 'all', 'all').days, [all, days, F, labels, sl]);
+  useEffect(() => { let live = true; if (!x.ts.length) { sc(null); return; } const ink = inkOf(); void Promise.all([runsOf(x, starring(x)), props(ink), facesOf([...new Set([...x.felt.slice(0, 4), ...starring(x).flatMap(t => (x.moods[t.id] ?? []).map(m => m.n))])]), plates(), extraOf(x, days0.map(d => ({ day: d.day, r: d.r })))]).then(([runs, pr, faces, pl, extra]) => { if (live) sc({ x, runs, props: pr, faces, plates: pl, ink, extra }); }, e => { if (live) toast(e, 'error'); }); return () => { live = false; }; }, [x, up, down]);
   // A template or song that no longer exists falls back to the original and to the automatic choice.
   const choice = TRACKS.find(t => t.v === cfg.song)?.v ?? 'auto', style = LOOKS.find(l => l.v === cfg.style)?.v ?? 'mog', track = trackOf(choice, style, x, result(x, money)), beat = mine ? beatOf('auto', style) : beatOf(track, style);
   const base = useMemo(() => cast && makeFilm({ ...cast, w: SIZE[cfg.size]![0], h: SIZE[cfg.size]![1], money, style, beat }), [cast, cfg.size, money, style, beat]), pic = useMemo(() => cast && view === 'image' ? poster(cast.x, cast.runs, cast.props, cast.faces, cast.ink, money) : null, [cast, view, money]);

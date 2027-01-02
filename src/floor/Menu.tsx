@@ -33,9 +33,9 @@ function Plan({ w, go }: { w: World; go: (id: string) => void }) {
     {!w.tower && <g transform={`translate(${at.x} ${at.z}) rotate(${-w.yaw * 180 / Math.PI})`} className="planme"><path d="M0 -1.1 L.75 .8 L0 .4 L-.75 .8 Z" /></g>}
   </svg>;
 }
-export function Places({ w, place, level, close, events }: { w: World; place: (id: string) => void; level: (l: Level) => void; close: () => void; events: { name: string; ts: number }[] }) {
+export function Places({ w, place, level, close, leave, events }: { leave: () => void; w: World; place: (id: string) => void; level: (l: Level) => void; close: () => void; events: { name: string; ts: number }[] }) {
   const rooms = new Set<string>(ROOMS.map(r => r.id)), more = STATIONS.filter(s => !rooms.has(s.id) && s.id !== 'start' && s.l.length <= 18);
-  return <div className="floorgo"><header><h2>Go somewhere</h2><button onClick={close}>Close</button></header>
+  return <div className="floorgo"><header><h2>Go somewhere</h2><span className="flex gap-2"><button onClick={leave}>Leave 3D mode</button><button onClick={close}>Close</button></span></header>
     <section><h3>Trading floor</h3><Plan w={w} go={place} /><div className="gochips">{more.map(s => <button key={s.id} onClick={() => place(s.id)}>{s.l}</button>)}</div>
       {events[0] && <p>Next in your calendar: {events[0].name}, in {Math.max(1, Math.ceil((events[0].ts - Date.now()) / 60000))} min</p>}</section>
     <section><h3>Lift</h3><div className="golift">{[...levels].reverse().map(l => <button key={l} aria-pressed={w.tower?.level === l} onClick={() => level(l)}><b>{l}</b><small>{WHAT[l]}</small></button>)}<button aria-pressed={!w.tower} onClick={() => place('start')}><b>Trading floor</b><small>Your screens, desk and staff</small></button></div></section></div>;
@@ -43,7 +43,7 @@ export function Places({ w, place, level, close, events }: { w: World; place: (i
 export function Menu({ page, set, w, resume, leave, desk, place, level, events }: { page: Page; set: (p: Page | null) => void; w: World; resume: () => void; leave: () => void; desk: () => void; place: (id: string) => void; level: (l: Level) => void; events: { name: string; ts: number }[] }) {
   const first = useRef<HTMLButtonElement>(null); useEffect(() => { first.current?.focus({ preventScroll: true }); }, [page]);
   return <div className="floormenu" role="dialog" aria-label={page === 'go' ? 'Go somewhere' : 'Menu'} onClick={e => { if (e.target === e.currentTarget) resume(); }}>
-    {page === 'go' ? <Places w={w} place={place} level={level} close={resume} events={events} /> : <div className="floorpause"><nav>
+    {page === 'go' ? <Places w={w} place={place} level={level} close={resume} leave={leave} events={events} /> : <div className="floorpause"><nav>
       <button ref={first} className="main" onClick={resume}><PlayIcon size={18} />{page === 'help' ? 'Back to the floor' : 'Walk'}</button>
       <button onClick={() => set('go')}><MapIcon size={18} />Go somewhere</button>
       <button onClick={desk}><Monitor size={18} />Your desk</button>

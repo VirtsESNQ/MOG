@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { CHAIN, FEED, GAMMA, OFFICIAL, gammaFor, kin, netGamma, official, readFeed, readGamma, readIndex, readSeries, readVol, type Ev, type Gamma } from '../core/daydata.ts';
 import { profile } from '../core/options.ts';
+import { headline } from '../film/news.ts';
 import { DAY, NY, addDays, dayOf, hhmm, isTradingDay, zoned } from '../core/time.ts';
 import { batch, call, q, type Stmt } from './db.ts';
 import { get, refresh, set, setSetting } from './store.ts';
@@ -11,7 +12,7 @@ async function store(add: Ev[], swap?: [number, number]): Promise<void> {
   const hid = new Set(get().s.evHidden), old = await q<Ev>('SELECT * FROM economic_events'), key = (e: Ev): string => `${dayOf(e.ts, NY)}:${kin(e.name)}`, all = add.filter(e => !hid.has(e.id)), stale = old.filter(e => swap && [FEED, 'Forex Factory'].includes(e.source) && e.ts >= swap[0] && e.ts < swap[1]), out = new Set(stale.map(e => e.id)), known = new Set([...old.filter(e => !out.has(e.id)), ...all].filter(e => e.source !== OFFICIAL && kin(e.name)).map(key));
   const st = all.filter(e => e.source !== OFFICIAL || !known.has(key(e))).map(put), gone = old.filter(e => e.source === OFFICIAL && known.has(key(e))); await batch([...stale, ...gone].map(e => ({ sql: 'DELETE FROM economic_events WHERE id=?1', params: [e.id] } as Stmt)).concat(st));
 }
-type What = 'calendar' | 'gamma' | 'contracts' | 'vol' | 'index'; const NAME: Record<What, string> = { calendar: FEED, gamma: GAMMA, contracts: CHAIN, vol: 'Cboe', index: FEED }, msg = (e: unknown): string => e instanceof Error ? e.message : String(e);
+type What = 'calendar' | 'gamma' | 'contracts' | 'vol' | 'index' | 'news'; const NAME: Record<What, string> = { calendar: FEED, gamma: GAMMA, contracts: CHAIN, vol: 'Cboe', index: FEED, news: 'Wikipedia' }, msg = (e: unknown): string => e instanceof Error ? e.message : String(e);
 const ask = async (what: What, from?: string, to?: string): Promise<{ status: number; body: string }> => await call('day_data', { source: what, from: from ?? null, to: to ?? null }) as { status: number; body: string };
 const fetched = async (what: What, from?: string, to?: string): Promise<string> => { const r = await ask(what, from, to); if (r.status === 429) throw Error(`${NAME[what]} is limiting requests right now. MOG tries again in an hour`); if (r.status !== 200) throw Error(`${NAME[what]} answered with ${r.status || 'an error'}`); return r.body; };
 /** The service keeps about 90 days. The first run loads all of them, later runs only the days that can still change. */
@@ -45,4 +46,9 @@ export async function dayData(force = false): Promise<void> {
   } catch (e) { useDayData.setState({ error: msg(e) }); } finally { running = false; useDayData.setState({ busy: false }); }
 }
 export const gammaRows = (): Promise<Gamma[]> => q<Gamma>('SELECT symbol,day,gex,dix,price FROM market_gamma ORDER BY day');
+/** The headline of one past day, for Wrapped. It stays on this computer, so every day is asked for once. */
+export async function dayNews(day: string): Promise<string | null> {
+  const id = `headline:${day}`, [old] = await q<{ data: string }>('SELECT data FROM saved_items WHERE id=?1', [id]); if (old) return (JSON.parse(old.data) as { text: string | null }).text; const s = get().s; if (!s.network || !s.dayData || day >= dayOf(Date.now(), NY)) return null;
+  const text = headline(await fetched('news', day)); await batch([{ sql: 'INSERT OR IGNORE INTO saved_items(id,kind,name,data,created_at) VALUES(?1,?2,?3,?4,?5)', params: [id, 'headline', day, JSON.stringify({ text }), Date.now()] }]); return text;
+}
 export { gammaFor };

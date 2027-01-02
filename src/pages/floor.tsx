@@ -97,7 +97,7 @@ export function Floor() {
     }
     setTV(i); setBag(false); sh(false);
   };
-  const act = useRef((_: string) => {}); act.current = id => { if (away.current && (id === 'journal' || id === 'add')) return sMsg({ s: 'You are visiting. Go home to write in your own journal.', n: performance.now() }); if(replay && /^m\d+$/.test(id))return; if (id.startsWith('broadcast')) return watch(+id.slice(-1)); if (life.current?.act(id)) return; if (/^m\d$/.test(id)) { slot.current = +id[1]!; life.current?.big(wallR.current[+id[1]!]!); } else if (id === 'markets') life.current?.big(wallR.current[0]!); else if (id === 'leave') leave(); else if (id === 'journal') modal('close'); else if (id === 'add') modal('entry'); };
+  const act = useRef((_: string) => {}); act.current = id => { if (away.current && (id === 'journal' || id === 'add')) return sMsg({ s: 'You are visiting. Go home to write in your own journal.', n: performance.now() }); if(replay && /^m\d+$/.test(id))return; if (id.startsWith('broadcast')) return watch(+id.slice(-1)); if (life.current?.act(id)) return; if (/^m\d$/.test(id)) { slot.current = +id[1]!; life.current?.big(wallR.current[+id[1]!]!); } else if (id === 'markets') life.current?.big(wallR.current[0]!); else if (id === 'lift') w.current?.openLift(); else if (id === 'leave') leave(); else if (id === 'journal') modal('close'); else if (id === 'add') modal('entry'); };
   useEffect(() => {
     let x: World, l: Life; const me = get().trades.filter(t => t.status === 'closed').sort((a, b) => b.entry_ts - a.entry_ts)[0], C = { up: css('--profit'), down: css('--loss'), accent: css('--accent'), font: getComputedStyle(document.body).fontFamily };
     try {
