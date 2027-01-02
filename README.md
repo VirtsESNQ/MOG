@@ -96,7 +96,7 @@ Every day shows its US releases and its gamma: in the calendar, day review, jour
 - Results, forecasts, previous values and smaller releases come from biquote (biquote.io), free and without a key. It keeps about 90 days back; MOG stores what it has loaded.
 - **Nasdaq gamma** needs no account and no key. MOG calculates it from open NDX and NDXP options with up to 90 days left: open contracts from OCC (the US options clearing house), volatility VXN from Cboe, index level from biquote. Calls count positive, puts negative, with one volatility for all strikes, so the sign and rough size matter, not the exact dollar value.
 - OCC only shows the current list. MOG therefore stores one value per session on each trading day you open it. Earlier or missed days cannot be loaded later.
-- **Headline of the day** for the 32BITS and Piter films comes from Wikipedia's public page of current events. Only the date is sent, each day is asked for once and then kept on your computer. Without internet the films use your own numbers only.
+- **Headline of the day** for the Piter film comes from Wikipedia's public page of current events. Only the date is sent, each day is asked for once and then kept on your computer. Without internet the film uses your own numbers only.
 - **Gamma by strike**, call wall, put wall, flip and dealer hedging come from the same list. They are in the Options tab of a trade and as lines on NQ and MNQ charts.
 - **Options flow** needs a free Alpaca key, **order book and absorption** a free Databento key: Data Center, Market data. MOG stops before the free Databento credit is used up.
 - Where the Nasdaq value is missing, the S&P 500 from SqueezeMetrics fills in, labelled SPX. Statistics use the last close before the day.
