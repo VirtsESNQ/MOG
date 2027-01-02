@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { factsOf, headline, type Half } from '../src/film/news.ts';
-import { beatsFor } from '../src/film/light.ts';
+import { beatsFor } from '../src/film/lock.ts';
 const line = (s: string): string => `*${s} [https://example.com (Example)]`, H = 1800e3, open = Date.parse('2026-12-14T14:30:00Z');
 const halves = (wide: number): Half[] => Array.from({ length: 15 }, (_, d) => d).filter(d => d % 7 < 5).flatMap(d => Array.from({ length: 13 }, (_, i) => ({ t: open - d * 864e5 + i * H, o: 100, c: 101, h: 101 + (d ? 10 : wide), l: 100 })));
 const base = { day: '2026-12-14', name: 'MNQ', events: [], gamma: [], halves: [], days: [], news: null };
