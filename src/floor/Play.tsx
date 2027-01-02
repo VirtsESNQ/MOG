@@ -7,7 +7,7 @@ type Mode=typeof modes[number];
 const skies=['Clear','Rain','Storm','Fog','Snow','Sprinklers'] as const;
 type Sky=typeof skies[number];
 const tour=['start','gallery','news','chess','desk','poker','bar','cinema','markets'];
-const checkpoints=[[0,6],[5,6],[9,6],[9,1],[9,-5],[9,-10],[3,-10]] as const;
+const checkpoints=[[0,6],[5,6],[9,6],[9,1],[9,-5],[9,-8.5],[3,-8.5]] as const;
 const {sin,cos,hypot}=Math;
 export class Play {
  w:World;mode:Mode='Walk';sky:Sky='Clear';age=0;index=0;progress=0;
@@ -26,10 +26,10 @@ export class Play {
  for(let i=0;i<points.length;i++)points[i]=Math.random();
  this.snow=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(points,3)),new T.PointsMaterial({color:0xe6faff,size:.044,transparent:true,opacity:.77,depthWrite:false}));
  this.snow.frustumCulled=false;this.snow.visible=false;
- this.lava=new T.Mesh(new T.PlaneGeometry(27.7,33.6),new T.MeshBasicMaterial({color:0xff4b0d,transparent:true,opacity:.68}));this.lava.rotation.x=-Math.PI/2;this.lava.position.set(0,.033,-7);this.lava.visible=false;
+ this.lava=new T.Mesh(new T.PlaneGeometry(27.7,19.4),new T.MeshBasicMaterial({color:0xff4b0d,transparent:true,opacity:.68}));this.lava.rotation.x=-Math.PI/2;this.lava.position.set(0,.033,.25);this.lava.visible=false;
  const hoop=new T.Mesh(new T.TorusGeometry(.56,.06,8,36),new T.MeshBasicMaterial({color:0xf9cd58}));hoop.rotation.x=Math.PI/2;this.marker.add(hoop);this.marker.visible=false;
  this.jet=new T.Group();this.box(this.jet,0,0,0,.7,.66,6,0xe9ecf4);this.box(this.jet,0,0,0,7,.1,1.1,0x939aae);this.box(this.jet,0,.52,2.4,.15,1.21,.84,0xd73121);
- for(let i=0;i<24;i++)this.box(this.blinds,-13.84,.22+i*.2,-7,.12,.16,33,0x44332a).rotation.z=.34;
+ for(let i=0;i<24;i++)this.box(this.blinds,-13.84,.22+i*.2,.25,.12,.16,19.4,0x44332a).rotation.z=.34;
  this.blinds.visible=false;
  for(let i=0;i<4;i++){const o=new T.Mesh(new T.ConeGeometry(1.13-.19*i,1.75,16),new T.MeshStandardMaterial({color:0x155035}));o.position.y=1+.64*i;this.tree.add(o);}
  for(let i=0;i<50;i++){const r=1-i*.016;this.box(this.tree,cos(i*2.4)*r,.4+i*.06,sin(i*2.4)*r,.11,.11,.11,i%2?0xd31515:0xffdb63);}
@@ -60,7 +60,7 @@ export class Play {
  if(bot)this.box(g,0,.09,-.3,.52,.06,.12,0x5ba6b7);}
  if(['Chair race','Cleaner','Floor is lava'].includes(m)){w.pos.set(0,1.62,8);w.yaw=0;this.marker.visible=m!=='Cleaner';}
  if(m==='Hide and seek'||m==='Prop hunt'){
- const spots=[[-8,6],[7,6],[0,-8],[9,-12],[-9,-10]];const [x,z]=spots[Math.floor(Math.random()*spots.length)]!;
+ const spots=[[-8,6],[7,6],[2.6,-8.6],[9,-8.7],[-9,-8.7]];const [x,z]=spots[Math.floor(Math.random()*spots.length)]!;
  const group=new T.Group();const o=this.hidden=this.box(group,x!,m==='Prop hunt'?.23:.74,z!,m==='Prop hunt'?.29:.46,m==='Prop hunt'?.46:1.48,.29,0xb8893e);
  if(m==='Hide and seek'){const face=this.box(group,0,0,0,.32,.32,.32,0xc79573);face.position.set(0,.59,0);face.scale.set(.72,.22,.93);o.add(face);}
  w.scene.add(o);w.hits.push({o,l:()=>'Found it',run:()=>{w.notice('Found in '+this.age.toFixed(1)+' s');this.start('Walk');}});}
@@ -77,7 +77,7 @@ export class Play {
  this.jet.position.set(-40,10+sin(t*.2)*2,80-(t*4)%160);this.jet.visible=!w.calm;
  if(this.sky==='Storm'&&!w.calm){const power=t%13<.16?150:0;if(power&&!this.flash.intensity)w.sound.fx('boom',[-12,3,4],.27);this.flash.intensity=power;}
  if(this.snow.visible){const a=this.snow.geometry.attributes.position!;const spray=this.sky==='Sprinklers';
- for(let i=0;i<a.count;i++)a.setXYZ(i,spray?sin(i*4.8)*13:-17+sin(i+t)*1.6,5-((i*.713+t*(spray?4:.7))%5),-7+sin(i*2.3)*16);a.needsUpdate=true;}
+ for(let i=0;i<a.count;i++)a.setXYZ(i,spray?sin(i*4.8)*13:-17+sin(i+t)*1.6,5-((i*.713+t*(spray?4:.7))%5),spray?.25+sin(i*2.3)*9.6:-7+sin(i*2.3)*16);a.needsUpdate=true;}
  this.throwables=this.throwables.filter(({o,v,plane},i)=>{
  const b=this.throwables[i]!;b.age+=dt;v.y-=dt*(plane?.65:9.8);o.position.addScaledVector(v,dt);if(plane)o.rotateZ(dt*.5);
  const q=o.position;
@@ -113,7 +113,7 @@ export function PlayMenu({play:a,close}:{play:Play;close:()=>void}){
  const [,update]=useState(0),w=a.w;
  const toggle=(o:T.Object3D)=>{o.visible=!o.visible;update(x=>x+1);};
  return <section className="floorpanel"><header>Play<button onClick={close}>Done</button></header>
- <small>Drive with W/S and A/D or the stick. Collect paper in Cleaner mode. Follow the rings in races. Find the gold object or figure in the main hall.</small>
+ <small>Drive with W/S and A/D or the stick. Collect paper in Cleaner mode. Follow the rings in races. Find the gold object or figure on the main floor.</small>
  <div>{modes.map(m=><button key={m} aria-pressed={a.mode===m} onClick={()=>{a.start(m);close();}}>{m}</button>)}</div>
  <b>Weather and room</b><div>{skies.map(s=><button key={s} aria-pressed={a.sky===s} onClick={()=>{a.weather(s);update(x=>x+1);}}>{s}</button>)}
  <button aria-pressed={a.blinds.visible} onClick={()=>toggle(a.blinds)}>Blinds</button>

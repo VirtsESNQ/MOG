@@ -73,7 +73,7 @@ input[type=range]{accent-color:var(--accent);width:100%}input[type=color]{appear
 @media (prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 /* One picture under the whole window. It never takes clicks and never moves the layout. */
 .scene{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;animation:fade 500ms var(--ease)}.scene-view{position:absolute;inset:0}.scene-view>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:60% 50%}
-.chrome{background:var(--bg2)}:root[data-scene] .chrome{background:color-mix(in srgb,var(--bg2) 40%,transparent);border-color:color-mix(in srgb,var(--line2) 55%,transparent)}
+.chrome{background:var(--bg2)}:root[data-scene] .chrome{background:color-mix(in srgb,var(--bg2) 40%,transparent);border-color:color-mix(in srgb,var(--line2) 55%,transparent)}/* The menu is a pane of glass: the picture behind the window runs on under it without an edge. */.menuside.chrome{background:color-mix(in srgb,var(--bg2) 45%,transparent)}:root[data-scene] .menuside.chrome{background:color-mix(in srgb,var(--bg) 16%,transparent);border-color:color-mix(in srgb,var(--line2) 30%,transparent)}
 :root{--muted1:color-mix(in srgb,var(--muted) 72%,var(--text));--ink21:color-mix(in srgb,var(--text2) 76%,var(--text))}:root[data-scene] #root{--muted:var(--muted1);--text2:var(--ink21)}
 .setpage{display:grid;grid-template-columns:240px minmax(0,860px);gap:var(--gap,8px);align-items:start}
 .setnav{position:sticky;top:0;display:flex;flex-direction:column;gap:14px;max-height:calc(100vh - 128px);overflow-y:auto;scrollbar-width:none;padding:8px;border-radius:12px;background:var(--pane,var(--panel));box-shadow:0 0 0 1px var(--rule,var(--line))}.setnav h2{font-size:12px;font-weight:500;color:var(--muted);padding:0 10px 4px}
@@ -82,7 +82,8 @@ input[type=range]{accent-color:var(--accent);width:100%}input[type=color]{appear
 .lookset+.lookset{margin-top:20px}.lookset h3{font-size:13px;font-weight:500;color:var(--text2);margin:0 0 8px}
 .setrow[data-found]{animation:found 1.8s var(--ease)}@keyframes found{0%,60%{background:color-mix(in srgb,var(--accent) 20%,transparent)}to{background:transparent}}
 .menu-art{margin:-2px}.nav:not([data-on=true]):not(:hover) .menu-art{opacity:.9}.nav svg{fill:color-mix(in srgb,currentColor 16%,transparent)}.nav[data-on=true] svg{color:var(--accent);fill:color-mix(in srgb,var(--accent) 26%,transparent)}:root[data-scene] .nav[data-on=true],:root[data-scene] .nav:hover{background:color-mix(in srgb,var(--text) 9%,transparent)}
-@media print{.scene{display:none}}
+.orn{position:absolute;z-index:-1;pointer-events:none;color:var(--text)}.orn-mid{left:50%;top:50%;width:300px;height:300px;margin:-150px;-webkit-mask:radial-gradient(closest-side,rgb(0 0 0/.35),#000 62%,transparent);mask:radial-gradient(closest-side,rgb(0 0 0/.35),#000 62%,transparent)}
+@media print{.scene,.orn{display:none}}
 @media print{body{overflow:visible}}
 .pick{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding:10px 4px 8px;border:1px solid transparent;border-radius:var(--r3);background:var(--bg2);text-align:center;line-height:1.2;transition:background var(--t1),border-color var(--t1),transform var(--t1)}.pick:hover{background:var(--hover);border-color:var(--line2)}.pick:hover .candle{animation:wig .45s var(--ease)}.pick:active{transform:scale(.94)}.pick[data-on=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--panel))}.candle{transform-origin:50% 95%;overflow:visible;flex:none}
 @keyframes wig{25%{transform:rotate(-7deg) translateY(-3px)}60%{transform:rotate(6deg)}}

@@ -1,5 +1,5 @@
 /** Visits in 3D mode. What may leave this computer is put together here, and everything a friend sends is checked here. */
-import { derive, hex, type Keys } from './phone.ts';
+import { derive, fromB64, hex, seal, toB64, unseal, type Keys } from './phone.ts';
 import { dayOf, NY } from './time.ts';
 import type { Trade } from './types.ts';
 /** r: results only in R, without dollars and contracts. all: the same as on this computer, but never notes. */
@@ -33,6 +33,10 @@ export function readBoard(v: unknown): Board {
   const rows = x.rows.slice(0, MOST).flatMap((r: any): Row[] => { if (!r || !fin(r.a, 4e12) || !fin(r.b, 4e12) || r.a < 0 || r.b < r.a || !fin(r.in) || !fin(r.out)) return []; const s = clean(r.s, 16), c = Array.isArray(r.c) && fin(r.c0, 4e12) ? r.c.slice(0, 120).filter((q: unknown): q is Candle => Array.isArray(q) && q.length === 5 && q.every(n => fin(n, 1e9))) : []; return s ? [{ a: r.a, b: r.b, d: r.d === -1 ? -1 : 1, s, in: r.in, out: r.out, sl: opt(r.sl), tp: opt(r.tp), r: opt(r.r), net: x.money === true ? opt(r.net) : null, qty: x.money === true ? opt(r.qty) : null, ...(c.length ? { c, c0: r.c0 } : {}) }] : []; });
   return { money: x.money === true, rows };
 }
+/** The journal inside the file for a browser. Without the right code it stays closed. */
+export type Gift = { name: string; look: string; at: number; board: Board };
+export const gift = async (code: string, g: Gift): Promise<string> => toB64(await seal((await roomOf(code)).k, 'visitfile', g));
+export async function readGift(code: string, s: string): Promise<Gift | null> { let v: any; try { v = await unseal<any>((await roomOf(code)).k, 'visitfile', fromB64(s)); } catch { return null; } return { name: clean(v?.name, 24) || 'Friend', look: figure(v?.look), at: fin(v?.at, 4e12) ? v.at : 0, board: readBoard(v?.board) }; }
 /** Turns what a friend shows into trades the walls of the floor can draw. They live in memory only. Without dollars, one R counts as one. */
 export const tradesOf = (b: Board): Trade[] => b.rows.map((r, i) => ({ id: `visit-${i}`, account_id: '', instrument_id: '', contract_id: r.s, source: 'visit', trading_date: dayOf(r.a, NY), status: 'closed', direction: r.d, entry_ts: r.a, exit_ts: r.b, avg_entry_u: r.in, avg_exit_u: r.out, stop_u: r.sl, target_u: r.tp, r: r.r, net_u: r.net ?? Math.round((r.r ?? 0) * 1e6), gross_u: r.net ?? 0, max_qty_u: r.qty ?? 1e6, ratings: {}, tags: [], mistakes: [], confluences: [], emo_before: [], emo_during: [], emo_after: [], custom: {}, ctx: {}, notes: null, lessons: null, plan_followed: null, strategy_id: null, deleted_at: null }) as unknown as Trade);
 /** Where somebody stands. Nobody gets farther than the building. */

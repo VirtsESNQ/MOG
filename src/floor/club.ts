@@ -4,8 +4,8 @@ import { Pool, wheel, wheelColor, wheelReturn, bowlingScore } from './league.ts'
 import { keep, floorSave, record } from './save.ts';
 
 export const games = [
-  ['pool','Billiards',18,-14.5],['roulette','Roulette',23.5,-14.5],['ping','Table tennis',28.5,-14.5],
-  ['foos','Table football',34,-14.5],['bowling','Bowling',39,-11],
+  ['pool','Billiards',17.6,3.3],['roulette','Roulette',23.2,3.3],['ping','Table tennis',28.8,3.3],
+  ['foos','Table football',34.4,3.3],['bowling','Bowling',39.9,.9],
 ] as const;
 export const clubStations: Station[] = games.map(([id,l,x,z])=>({id,l,bar:true,at:[x,z+1.6],look:[x,.88,z],w:1,h:1}));
 export function clubView(w:World,id:string){

@@ -1,4 +1,4 @@
-import { B, type Film } from './story.ts';
+import { B, type Film } from './cut.ts';
 /** Listens to a song the way a tapping foot does, with plain arithmetic: how loud each moment is, where something new sets in, which even spacing fits those moments best, and where the song is at its fullest. Nothing here is learned and nothing leaves the device. */
 export type Heard = { /** Beats of the whole song in seconds. */ beats: number[]; /** Which of every four beats starts a bar. */ down: number; /** How full each beat sounds, 0 to 1. */ full: number[]; /** Beats at which the best parts begin, the best one first. */ peaks: number[]; bpm: number; dur: number };
 const HOP = 128, WIN = 512, BANDS = 24, SLOW = 84, FAST = 168;
@@ -56,3 +56,5 @@ export function follow(f: Film, c: Cue): Film {
   const B = f.beat, n = c.at.length - 1, out = (t: number): number => { const k = Math.max(0, Math.min(n - 1, Math.floor(t / B + 1e-9))), a = c.at[k]!; return a + (c.at[k + 1]! - a) * (t / B - k); }, inn = (t: number): number => { let a = 0, z = n; while (z - a > 1) { const m = (a + z) >> 1; if (c.at[m]! <= t) a = m; else z = m; } return (a + (t - c.at[a]!) / (c.at[a + 1]! - c.at[a]!)) * B; };
   return { ...f, dur: out(f.dur), ev: f.ev.map(e => ({ ...e, t: out(e.t), v: e.k === 'rise' && e.v ? out(e.t + e.v) - out(e.t) : e.v })), full: f.full.map(([a, b]) => [out(a), out(b)]), draw: (g, t) => f.draw(g, inn(t)) };
 }
+/** Every second beat, for a film with a slow pulse over a fast song. */
+export const calmer = (h: Heard): Heard => { const on = (_: unknown, i: number): boolean => i >= h.down && (i - h.down) % 2 === 0; return { ...h, beats: h.beats.filter(on), full: h.full.filter(on), down: 0, peaks: h.peaks.map(p => Math.max(0, Math.round((p - h.down) / 2))), bpm: h.bpm / 2 }; };

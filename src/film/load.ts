@@ -4,6 +4,7 @@ import { get } from '../lib/store.ts';
 import { lookOf } from '../ui/moods.tsx';
 import { filmFace, type FilmFace } from '../ui/cast.ts';
 import { MIN } from '../core/time.ts';
+import { picture } from '../ui/picture.ts';
 import type { Ink } from './draw.ts';
 import { loadProps, type Props } from './props.ts';
 import { runOf, stepOf, type Recap, type Run } from './recap.ts';
@@ -17,3 +18,7 @@ export async function facesOf(names: string[]): Promise<Map<string, FilmFace>> {
 }
 let kept: { k: string; p: Promise<Props> } | null = null;
 export const props = (i: Ink): Promise<Props> => { const k = i.up + i.down; if (kept?.k !== k) kept = { k, p: loadProps(i.up, i.down) }; return kept.p; };
+const LANDS = import.meta.glob(['../art/land-*.webp', '!../art/land-*-s.webp'], { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+let lands: Promise<Map<string, HTMLImageElement>> | null = null;
+/** The landscapes of the app, as footage for the templates. */
+export const plates = (): Promise<Map<string, HTMLImageElement>> => { lands ??= Promise.all(Object.entries(LANDS).map(async ([k, u]) => [k.replace(/^.*land-|\.webp$/g, ''), await picture(u)] as const)).then(a => new Map(a)); lands.catch(() => { lands = null; }); return lands; };

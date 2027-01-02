@@ -1,11 +1,12 @@
 {
   "name": "mog",
   "private": true,
-  "version": "1.40.0",
+  "version": "1.43.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "visit": "vite build -c visit/vite.config.ts",
+    "build": "tsc --noEmit && npm run visit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "fixtures": "node dev/fixtures.ts",

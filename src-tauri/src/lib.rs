@@ -405,6 +405,26 @@ fn day_data(s: State<App>, source: String, from: Option<String>, to: Option<Stri
     if !on { return Err("Market data requests are turned off in Data Center.".into()); }
     fetch_logged(&s, day_url(&source, from.as_deref().unwrap_or(""), to.as_deref().unwrap_or("")).ok_or("Request not allowed")?)
 }
+/// The war room in 3D mode. Fixed addresses of open sources that take nothing at all, only while market data requests are on.
+fn world_url(what: &str) -> Option<&'static str> {
+    Some(match what {
+        "planes" => "https://api.adsb.lol/v2/mil",
+        "sats" => "https://celestrak.org/NORAD/elements/gp.php?GROUP=military&FORMAT=json",
+        "station" => "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json",
+        "quakes" => "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson",
+        "storms" => "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=14&category=severeStorms,volcanoes,wildfires",
+        "news" => "https://api.gdeltproject.org/api/v2/doc/doc?query=(airstrike%20OR%20missile%20OR%20%22drone%20strike%22%20OR%20warship)%20sourcelang:english&mode=artlist&maxrecords=60&timespan=1d&sort=datedesc&format=json",
+        "bbc" => "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "jazeera" => "https://www.aljazeera.com/xml/rss/all.xml",
+        _ => return None,
+    })
+}
+#[tauri::command(async)]
+fn world_feed(s: State<App>, what: String) -> R<Value> {
+    let on = with_db(&s, |db, _| Ok(setting_on(db, "network") && setting_on(db, "warLive")))?;
+    if !on { return Err("The war room is not switched on.".into()); }
+    fetch_logged(&s, world_url(&what).ok_or("Request not allowed")?.into())
+}
 fn fetch_logged(s: &State<App>, url: String) -> R<Value> {
     let c = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(30)).redirect(reqwest::redirect::Policy::custom(|a| if a.previous().len() < 3 && same_cboe(a.url().as_str()) { a.follow() } else { a.stop() })).user_agent(concat!("MOG/", env!("CARGO_PKG_VERSION"))).build().map_err(e)?;
     let (st, body, err) = match c.get(&url).send() {
@@ -524,7 +544,7 @@ fn journal_app() {
     let b = b.plugin(tauri_plugin_dialog::init());
     b
         .manage(App { home, inner: Mutex::new(Inner { dir, db, problem }), saved: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, google::google_status, google::google_client, google::google_login, google::google_cancel, google::google_key, google::google_leave, google::google_sync, google::open_link, visit::visit_post, visit::visit_poll, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
+        .invoke_handler(tauri::generate_handler![broadcast::broadcast, orders::alpaca, orders::cme_trades, orders::cme_book, fresh_bars, market_feed, world_feed, db_query, db_batch, put_candles, app_info, file_write, file_read, file_sizes, song_delete, share::share_file, share::share_stored, share::phone_theme, file_move, list_dir, downloads_list, downloads_read, export_write, reveal, storage, backup_create, backup_list, backup_validate, backup_restore, move_data_dir, secret_set, secret_exists, secret_delete, massive_get, day_data, openai, ollama, phone_key, phone_sync, icloud::icloud_status, icloud::icloud_login, icloud::icloud_key, icloud::icloud_leave, icloud::icloud_sync, google::google_status, google::google_client, google::google_login, google::google_cancel, google::google_key, google::google_leave, google::google_sync, google::open_link, visit::visit_post, visit::visit_poll, cloud::cloud_status, cloud::cloud_set, cloud::cloud_save, cloud::cloud_reveal])
         .build(tauri::generate_context!()).expect("run MOG")
         .run(|h, ev| match ev {
             #[cfg(target_os = "macos")]
@@ -546,6 +566,7 @@ pub(crate) mod tests {
     #[test] fn market_feed_has_only_fixed_addresses() { let (a, b) = ("20261227000000", "20261228235900"); assert!(feed_url("quotes", "@ND.1,.VIX,BTC.CM=,BRK.B", "", "", "").unwrap().starts_with("https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=@ND.1%7C.VIX%7CBTC.CM=%7CBRK.B&")); assert!(feed_url("bars", "NVDA", "5M", a, b).unwrap().starts_with("https://ts-api.cnbc.com/harmony/app/bars/NVDA/5M/")); for (w, s, i, f) in [("bars", "../X", "5M", a), ("bars", "..", "5M", a), ("bars", "A/B", "5M", a), ("bars", "A?B", "5M", a), ("bars", "NVDA", "9M", a), ("bars", "NVDA", "5M", "1&x=1"), ("bars", "", "5M", a), ("quotes", "A&b", "", ""), ("quotes", "", "", ""), ("other", "NVDA", "5M", a)] { assert!(feed_url(w, s, i, f, b).is_none(), "{w} {s}"); } }
     #[test] fn day_data_has_only_fixed_addresses() { let (a, b) = ("2026-12-01", "2026-12-31"); assert!(day_url("calendar", a, b).unwrap().starts_with("https://biquote.io/api/calendar?")); assert!(day_url("gamma", "", "").unwrap().starts_with("https://squeezemetrics.com/")); assert!(day_url("index", a, b).unwrap().starts_with("https://biquote.io/api/USTEC/ohlc?")); assert!(day_url("contracts", "x", "y").unwrap().ends_with("symbol=NDX")); assert!(day_url("vol", "", "").unwrap().ends_with("VXN_History.csv")); assert!(day_url("qqq", a, b).is_none()); assert!(day_url("index", "2026-12-01&x=1", b).is_none()); assert!(day_url("calendar", "", "").is_none()); assert!(day_url("https://example.com", a, b).is_none()); }
     #[test] fn the_phone_mailbox_is_only_on_netlify() { assert_eq!(phone_url("my-mog1.netlify.app", "snap", None, None).unwrap(), "https://my-mog1.netlify.app/api/sync?what=snap"); for s in ["evil.com", "a.evil.com/.netlify.app", "a@b.netlify.app", "x.y.netlify.app", ".netlify.app", "netlify.app", "A.netlify.app", "a:1.netlify.app"] { assert!(phone_url(s, "snap", None, None).is_none(), "{s}"); } assert!(phone_url("a.netlify.app", "snap&x=1", None, None).is_none()); assert_eq!(phone_url("a.netlify.app", "full", Some("12"), None).unwrap(), "https://a.netlify.app/api/sync?what=full&v=12"); assert!(phone_url("a.netlify.app", "full", Some("1&x=2"), None).is_none()); assert!(phone_url("a.netlify.app", "blob", None, Some("../owner")).is_none()); assert!(phone_url("a.netlify.app", "blob", None, Some(&"a".repeat(64))).is_some()); }
+    #[test] fn the_war_room_has_only_fixed_addresses() { for (w, h) in [("planes", "https://api.adsb.lol/"), ("sats", "https://celestrak.org/"), ("station", "https://celestrak.org/"), ("quakes", "https://earthquake.usgs.gov/"), ("storms", "https://eonet.gsfc.nasa.gov/"), ("news", "https://api.gdeltproject.org/"), ("bbc", "https://feeds.bbci.co.uk/"), ("jazeera", "https://www.aljazeera.com/")] { assert!(world_url(w).unwrap().starts_with(h)); } assert!(world_url("https://example.com").is_none()); }
     #[test] fn redirects_stay_at_cboe() { assert!(same_cboe("https://cdn-api.cboe.com/api/x.csv")); for u in ["http://cdn.cboe.com/x", "https://cboe.com.evil.io/x", "https://evilcboe.com/x", "https://evil.io/a.cboe.com", "https://a@evil.io/.cboe.com"] { assert!(!same_cboe(u)); } }
     #[test] fn missing_external_drive_never_creates_a_database() { let h = tmp("h"); let x = h.join("gone"); assert!(open(&h, &x).is_err()); assert!(!x.exists()); }
     #[test] fn only_songs_can_be_deleted() { let d = Path::new("/j"); assert!(song_path(d, "Songs/a.mp3").is_ok()); for x in ["mog.sqlite", "Songs", "Songs/../mog.sqlite", "/j/Songs/a.mp3", "Screenshots/a.png", "Songs/x/a.mp3", ""] { assert!(song_path(d, x).is_err(), "{x}"); } }

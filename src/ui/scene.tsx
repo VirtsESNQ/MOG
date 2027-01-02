@@ -43,10 +43,10 @@ export function Colour({ k, look, thumb, className }: { k: string; look?: LookDe
       if (RELIEFS[k]) {
         // First the light, a few rows at a time, then the inks in one go.
         const z = reliefOf(w, h), t0 = angle(lookDef(id).accent, accent); let r = 0;
-        const go = (): void => { if (me !== run) return; const until = performance.now() + 9; do { const e = Math.min(z.ch, r + 4); lit(z, k, w, h, r, e); r = e; } while (r < z.ch && performance.now() < until); if (r < z.ch) return void setTimeout(go); ink(im.data, z, w, h, own, c => spin(c, t0), light); grade(im.data, w, h, 0, h, light, 0); cv.width = w; cv.height = h; cv.getContext('2d')!.putImageData(im, 0, 0); cv.style.opacity = '1'; };
+        const go = (): void => { if (me !== run) return; const until = performance.now() + 9; do { const e = Math.min(z.ch, r + 4); lit(z, k, w, h, r, e, !thumb); r = e; } while (r < z.ch && performance.now() < until); if (r < z.ch) return void setTimeout(go); ink(im.data, z, w, h, own, c => spin(c, t0), light); grade(im.data, w, h, 0, h, light, 0); cv.width = w; cv.height = h; cv.getContext('2d')!.putImageData(im, 0, 0); cv.style.opacity = '1'; };
         return go();
       }
-      const on = (): void => { if (me !== run) return; const e = Math.min(h, y + step); if (glow) { glowRows(im.data, k, w, h, y, e, T); grade(im.data, w, h, y, e, light, thumb ? 0 : 9); } else rows(im.data, k, w, h, y, e, T); y = e; if (y < h) return void setTimeout(on); cv.width = w; cv.height = h; cv.getContext('2d')!.putImageData(im, 0, 0); cv.style.opacity = '1'; };
+      const on = (): void => { if (me !== run) return; const e = Math.min(h, y + step); if (glow) { glowRows(im.data, k, w, h, y, e, T, !thumb); grade(im.data, w, h, y, e, light, thumb ? 0 : 9); } else rows(im.data, k, w, h, y, e, T, !thumb); y = e; if (y < h) return void setTimeout(on); cv.width = w; cv.height = h; cv.getContext('2d')!.putImageData(im, 0, 0); cv.style.opacity = '1'; };
       on();
     };
     draw(); const ro = new ResizeObserver(() => { clearTimeout(wait); wait = setTimeout(draw, 120); }); ro.observe(cv);

@@ -1,0 +1,10 @@
+.gate { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; overflow: auto; background: #0b0d14; color: #eef2fa; }
+.gate form { width: min(420px, 100%); display: flex; flex-direction: column; gap: 16px; }
+.gate h1 { font-size: 28px; font-weight: 600; line-height: 1.15; }
+.gate p, .gate small { color: #a3aebd; line-height: 1.45; }
+.gate label { display: flex; flex-direction: column; gap: 4px; color: #a3aebd; font-size: 13px; }
+.gate input { height: 44px; padding: 0 12px; border-radius: 8px; border: 1px solid #ffffff24; background: #141926; color: #eef2fa; font-size: 16px; }
+.gate button:focus-visible, .gate input:focus-visible { outline: 2px solid #779bff; outline-offset: 2px; }
+.gate .in { height: 44px; border-radius: 8px; background: #eef2fa; color: #10141d; font-weight: 600; }
+.gate .in:disabled { opacity: .5; }
+.gate .bad { color: #f0717f; }

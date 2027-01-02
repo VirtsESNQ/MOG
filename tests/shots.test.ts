@@ -1,0 +1,12 @@
+import { describe, expect, it } from 'vitest';
+import { curveOf, hm, levels, starOf, type M, bestOf, share, shotOf } from '../src/film/kit.ts';
+import type { Run } from '../src/film/recap.ts';
+describe('shots of a template', () => {
+  it('shares the beats without losing one', () => { for (const beats of [12, 20, 23, 25]) for (let n = 1; n <= 4; n++) { const s = share(beats, n); expect(s).toHaveLength(n); expect(s.reduce((a, b) => a + b, 0)).toBe(beats); expect(Math.min(...s)).toBeGreaterThanOrEqual(2); } });
+  it('cuts a long hold and leaves a short one alone', () => { const long = { in: 1, out: 17 }, short = { in: 1, out: 4 }; expect([0, 2, 6, 10, 14, 18].map(t => shotOf(t, long, 1).kind)).toEqual([0, 0, 1, 2, 1, 0]); expect([1, 2, 3.9].map(t => shotOf(t, short, 1).i)).toEqual([0, 0, 0]); });
+  it('never lets the best price of a trade fall', () => { const knots = Array.from({ length: 50 }, (_, i) => ({ t: i, p: Math.sin(i) * 10 })), r = { knots, in: 5, out: 45 } as unknown as Run; let last = 0; for (let t = 5; t <= 45; t += .3) { const b = bestOf(r, t, (_, q) => Math.sin(q) * 10); expect(b).toBeGreaterThanOrEqual(last - 1e-9); last = Math.max(last, Math.sin(Math.floor(t)) * 10); } });
+  const trade = (o: object): Run => ({ t: { direction: 1 }, entry: 100, exit: 110, sl: 95, tp: 112, in: 0, out: 10, val: 2, knots: [{ t: 0, p: 100 }, { t: 5, p: 90 }, { t: 10, p: 110 }], ...o }) as unknown as Run, film = (runs: Run[]): M => ({ runs, x: { ts: runs.map(r => r.t) }, ink: { up: '#00ff00', down: '#ff0000', accent: '#0000ff' } }) as unknown as M;
+  it('shows entry, exit, stop and target from high to low', () => { const r = trade({}); expect(levels(film([r]), r).map(l => [l.n, l.p])).toEqual([['Target', 112], ['Exit', 110], ['Entry', 100], ['Stop', 95]]); expect(levels(film([r]), trade({ sl: null, tp: null })).map(l => l.n)).toEqual(['Exit', 'Entry']); });
+  it('ends the curve on the sum of the trades', () => { const c = curveOf(film([trade({}), trade({ in: 20, out: 30, val: -1, exit: 95, knots: [{ t: 20, p: 100 }, { t: 30, p: 95 }] })])); expect(c[0]).toBe(0); expect(Math.min(...c.slice(0, 43))).toBeLessThan(0); expect(c[43]).toBeCloseTo(2, 9); expect(c.at(-1)).toBeCloseTo(1, 9); });
+  it('puts the trade that moved most in front and tells New York time', () => { const a = trade({}), b = trade({ val: -3 }); expect(starOf(film([a, b]))).toBe(b); expect(hm(Date.UTC(2026, 11, 23, 14, 39, 31))).toBe('09:39'); });
+});

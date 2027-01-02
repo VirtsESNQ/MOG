@@ -7,7 +7,7 @@ import type { World } from './world.ts';
 import { defaultChannel, standbyChannel, stations, tvTransform, volumeAt } from './broadcast.ts';
 
 export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: number; switchTo: () => void; world: World; online: boolean; open: boolean; close: () => void }) {
-  const compact=navigator.maxTouchPoints>0 || slot>=4;
+  const compact=navigator.maxTouchPoints>0 || slot>=2;
   const frame = useRef<HTMLIFrameElement>(null);
   const [index, select] = useState(() => {
     try { const i = stations.findIndex(([id]) => id === localStorage.getItem('mog.channel.' + slot)); return i < 0 ? defaultChannel(slot) : i; } catch { return defaultChannel(slot); }
@@ -16,6 +16,11 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
   const [backup, setBackup] = useState('');
   const [large, expand] = useState(false), [muted, mute] = useState(true);
   const big = open && large;
+  const [awake, wake] = useState(false), rest = useRef(true); rest.current = !awake;
+  useEffect(() => world.tvJoin(slot, wake), [world, slot]);
+  useEffect(() => { if (online && run && (open || !muted)) world.tvKeep.add(slot); else world.tvKeep.delete(slot); return () => { world.tvKeep.delete(slot); }; }, [world, slot, online, open, muted, run]);
+  // After a minute unseen the player is closed, which gives its memory back.
+  useEffect(() => { if (awake || !run) return; const t = setTimeout(stop, 60000); return () => clearTimeout(t); }, [awake, run]);
   const stop = () => { start(0); setBackup(''); setUrl(''); say(''); expand(false); };
   const tune = (i: number) => {
     try { localStorage.setItem('mog.channel.' + slot, stations[i]![0]); } catch {}
@@ -25,7 +30,8 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
   useEffect(() => {
     if (!online) { stop(); return; }
     if (!run) {
-      const t = setTimeout(() => { if (!document.hidden) tune(index); }, status ? 30000 : slot * (navigator.maxTouchPoints?1900:550));
+      if (!awake) return;
+      const t = setTimeout(() => { if (!document.hidden) tune(index); }, status ? 30000 : (slot % 3) * (navigator.maxTouchPoints?1900:550));
       return () => clearTimeout(t);
     }
     let active = true, retry: ReturnType<typeof setTimeout>;
@@ -56,12 +62,12 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
     }
     void resolve();
     return () => { active = false; clearTimeout(retry); };
-  }, [online, channel, run, !!status && !run]);
+  }, [online, channel, run, !!status && !run, !run && awake]);
   useEffect(() => {
     if (!open) expand(false); else if (status.startsWith('Press play')) expand(true);
   }, [open, status]);
   useEffect(() => {
-    const hide = () => { if (!document.hidden && online) tune(index); };
+    const hide = () => { if (!document.hidden && online && !rest.current) tune(index); };
     document.addEventListener('visibilitychange', hide);
     return () => document.removeEventListener('visibilitychange', hide);
   }, [online, index]);
@@ -71,7 +77,7 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
       g.font = 'bold 38px system-ui'; g.fillStyle = '#fff';
       g.fillText(name,24,49,390);
       g.textAlign = 'right'; g.fillStyle = backup ? '#ffcf83' : world.ink.accent;
-      g.fillText(!online ? 'Offline' : status || (backup ? 'Standby · '+backup : url ? 'On air' : 'Connecting…'), w-24,49,500);
+      g.fillText(!online ? 'Offline' : status || (!awake ? 'Look here to watch' : '') || (backup ? 'Standby · '+backup : url ? 'On air' : 'Connecting…'), w-24,49,500);
     });
     world.screens['broadcast' + slot]!.paint((g, w, h) => {
       const bg = g.createLinearGradient(0, h, w, 0);
@@ -84,10 +90,10 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
       }
       g.globalAlpha = 1; g.font = 'bold 42px system-ui'; g.fillText('MOG   /   LIVE TV', 72, 105);
       g.fillStyle = '#fff'; g.font = 'bold 108px system-ui'; g.fillText(name, 68, 340, w - 136);
-      g.font = '44px system-ui'; g.fillText(slot>=4 ? 'A trader, live' : 'Market news, live', 72, 420);
-      g.font = 'bold 36px system-ui'; g.fillText(!online ? 'Live TV is off. Click to turn it on' : status || 'Connecting…', 72, 620);
+      g.font = '44px system-ui'; g.fillText(index>=10 ? 'A trader, live' : 'Market news, live', 72, 420);
+      g.font = 'bold 36px system-ui'; g.fillText(!online ? 'Live TV is off. Click to turn it on' : status || (awake ? 'Connecting…' : 'Plays when you look at it'), 72, 620);
     });
-  }, [world, online, status, slot, name, backup, url]);
+  }, [world, online, status, slot, name, backup, url, awake, index]);
 
   const audio = useRef(muted); audio.current = muted;
   const enlarged = useRef(big); enlarged.current = big;
@@ -99,16 +105,16 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
       vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
       fragmentShader: 'void main(){gl_FragColor=vec4(0.);}',
     });
-    let ready = false, started=false, previous = '', last = 0;
+    let ready = false, started=false, previous = '', last = 0, drawn = '';
     const send = (play = false) => {
       const volume = enlarged.current ? 100 : volumeAt(world.cam.position.distanceTo(mesh.position));
       const mute = !started || audio.current || !!world.tower || !volume || world.view !== 'walk';
-      const key = mute + '/' + volume;
+      const key = mute + '/' + volume + '/' + rest.current;
       if (!ready || (!play && previous === key)) return;
       previous = key;
-      el.contentWindow?.postMessage({ mute, volume, play }, origin);
+      el.contentWindow?.postMessage({ mute, volume, play, rest: rest.current }, origin);
     };
-    const timeout = setTimeout(() => { stop(); say('Player unavailable. Try again.'); }, 20000);
+    const timeout = setTimeout(() => { stop(); if (!rest.current) say('Player unavailable. Try again.'); }, 20000);
     const receive = (e: MessageEvent) => {
       if (e.source !== el.contentWindow || e.origin !== origin) return;
       switch (e.data?.broadcast) {
@@ -124,12 +130,16 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
     world.projectTV.set(slot, () => {
       const now = performance.now();
       if (now - last > 150) { send(); last = now; }
-      const show = !world.tower && !enlarged.current && world.view === 'walk' && world.zones.hall.visible;
+      const show = !rest.current && started && !world.tower && !enlarged.current && world.view === 'walk' && world.zones.hall.visible;
       mesh.material = show ? hole : poster;
-      if (!show) return;
+      if (enlarged.current) { if (drawn !== 'big') { drawn = 'big'; el.style.visibility = 'visible'; el.style.opacity = '1'; el.style.zIndex = ''; } return; }
+      // A player that is still connecting has to stay "visible" to start, but must never shine through the opening of another screen.
+      if (!show) { if (drawn !== 'off') { drawn = 'off'; el.style.opacity = '.001'; } const v = started ? 'hidden' : 'visible'; if (el.style.visibility !== v) el.style.visibility = v; return; }
       world.cam.updateMatrixWorld(); mesh.updateMatrixWorld();
       const cv = world.r.domElement;
-      el.style.transform = tvTransform(world.cam, mesh.matrixWorld, cv.clientWidth, cv.clientHeight, mesh.userData.tvWidth)+(compact?' scale(2)':'');
+      const at = tvTransform(world.cam, mesh.matrixWorld, cv.clientWidth, cv.clientHeight, mesh.userData.tvWidth)+(compact?' scale(2)':''); if (at !== drawn) { if (!drawn || drawn === 'big' || drawn === 'off') { el.style.visibility = 'visible'; el.style.opacity = '1'; } drawn = el.style.transform = at; }
+      // Where two pictures overlap, the nearer screen is the one you see.
+      if (now === last) el.style.zIndex = String(-Math.round(world.cam.position.distanceTo(mesh.position) * 10) - 1);
     });
     return () => {
       clearTimeout(timeout); window.removeEventListener('message', receive);
@@ -137,7 +147,7 @@ export function LiveTV({ world, online, open, close, slot, switchTo }: { slot: n
     };
   }, [url, world, slot]);
   return <>
-    {online && url && <iframe key={url} ref={frame} style={compact&&!big?{width:640,height:360}:undefined} className={big ? 'broadcast large' : 'broadcast'} src={url} title={backup || name}
+    {online && url && <iframe key={url} ref={frame} style={big?undefined:compact?{width:640,height:360,opacity:.001}:{opacity:.001}} className={big ? 'broadcast large' : 'broadcast'} src={url} title={backup || name}
       allow="autoplay; fullscreen; encrypted-media" referrerPolicy="no-referrer" tabIndex={big ? 0 : -1} />}
     {open && <div className="tvbar">
       {online ? <>

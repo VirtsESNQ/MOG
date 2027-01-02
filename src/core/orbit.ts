@@ -1,0 +1,52 @@
+/** What the war room shows: aircraft, satellites, earthquakes, storms and headlines from open sources. Reads their answers and says where things are. Nothing is drawn or fetched in here. */
+const { PI, sin, cos, tan, atan, atan2, asin, sqrt, abs, min, max, hypot } = Math, D = PI / 180;
+export type Plane = { id: string; call: string; type: string; lat: number; lon: number; /** Feet. */ alt: number; /** Knots. */ kt: number; track: number; at: number };
+export type Sat = { id: string; name: string; epoch: number; /** Turns a day. */ n: number; e: number; i: number; node: number; peri: number; mean: number };
+export type Quake = { id: string; mag: number; place: string; at: number; lat: number; lon: number };
+export type Storm = { id: string; title: string; kind: 'storm' | 'volcano' | 'fire'; at: number; lat: number; lon: number };
+export type News = { title: string; site: string; url: string; at: number; spot: Spot | null };
+export type Spot = { name: string; lat: number; lon: number };
+const num = (v: unknown): number => typeof v === 'number' && Number.isFinite(v) ? v : NaN, ok = (a: number, b: number): boolean => abs(a) <= 90 && abs(b) <= 180;
+/** Common short names of military types, in plain words. */
+const TYPES: Record<string, string> = { C17: 'C-17 transport', C130: 'C-130 transport', C30J: 'C-130J transport', C5M: 'C-5 transport', A400: 'A400M transport', K35R: 'KC-135 tanker', K35E: 'KC-135 tanker', B762: 'KC-46 or 767', A332: 'A330 tanker', E6: 'E-6 command post', E3TF: 'E-3 radar plane', E3CF: 'E-3 radar plane', E2: 'E-2 radar plane', P8: 'P-8 sea patrol', P3: 'P-3 sea patrol', H60: 'Black Hawk', H64: 'Apache', H47: 'Chinook', V22: 'Osprey', EC45: 'Lakota helicopter', F16: 'F-16 fighter', F15: 'F-15 fighter', F18S: 'F/A-18 fighter', F35: 'F-35 fighter', F22: 'F-22 fighter', EUFI: 'Eurofighter', RFAL: 'Rafale', B52: 'B-52 bomber', B1: 'B-1 bomber', B2: 'B-2 bomber', Q4: 'Global Hawk drone', Q9: 'Reaper drone', R135: 'RC-135 listening plane', U2: 'U-2 spy plane', TEX2: 'T-6 trainer', T38: 'T-38 trainer', C560: 'Citation', GLF5: 'Gulfstream', B737: '737', B738: '737', TWR: '' };
+export const typeName = (t: string): string => TYPES[t] ?? t;
+export function readPlanes(body: string, now = Date.now()): Plane[] {
+  const r: Plane[] = []; for (const a of (JSON.parse(body).ac ?? []) as any[]) { const lat = num(a.lat), lon = num(a.lon), alt = a.alt_baro === 'ground' ? 0 : num(a.alt_baro), kt = num(a.gs); if (!ok(lat, lon) || !(kt > 40) || a.t === 'TWR') continue; r.push({ id: String(a.hex), call: [a.flight, a.r, a.hex].map(v => String(v ?? '').trim()).find(v => /^[A-Z0-9][A-Z0-9 -]*$/i.test(v))?.slice(0, 10) ?? 'Unknown', type: String(a.t ?? '').slice(0, 6), lat, lon, alt: alt || 0, kt, track: num(a.track) || 0, at: now - (num(a.seen_pos) || 0) * 1000 }); } return r;
+}
+export function readSats(body: string): Sat[] { return (JSON.parse(body) as any[]).map(s => ({ id: String(s.NORAD_CAT_ID), name: String(s.OBJECT_NAME).slice(0, 40), epoch: Date.parse(s.EPOCH + (/Z$/.test(s.EPOCH) ? '' : 'Z')), n: num(s.MEAN_MOTION), e: num(s.ECCENTRICITY), i: num(s.INCLINATION), node: num(s.RA_OF_ASC_NODE), peri: num(s.ARG_OF_PERICENTER), mean: num(s.MEAN_ANOMALY) })).filter(s => [s.epoch, s.n, s.e, s.i, s.node, s.peri, s.mean].every(Number.isFinite) && s.n > 0 && s.e < .9); }
+export function readQuakes(body: string): Quake[] { return ((JSON.parse(body).features ?? []) as any[]).map(f => ({ id: String(f.id), mag: num(f.properties?.mag), place: String(f.properties?.place ?? '').slice(0, 80), at: num(f.properties?.time), lon: num(f.geometry?.coordinates?.[0]), lat: num(f.geometry?.coordinates?.[1]) })).filter(q => ok(q.lat, q.lon) && q.mag > 0); }
+export function readStorms(body: string): Storm[] {
+  const r: Storm[] = []; for (const e of (JSON.parse(body).events ?? []) as any[]) { const k = e.categories?.[0]?.id, g = e.geometry?.at?.(-1), [lon, lat] = g?.type === 'Point' ? [num(g.coordinates[0]), num(g.coordinates[1])] : [NaN, NaN], kind = k === 'severeStorms' ? 'storm' : k === 'volcanoes' ? 'volcano' : k === 'wildfires' ? 'fire' : null; if (kind && ok(lat, lon)) r.push({ id: String(e.id), title: String(e.title).slice(0, 70), kind, at: Date.parse(g.date), lat, lon }); } return r;
+}
+/** Places that headlines name without naming the country. */
+const TOWNS: [RegExp, string, number, number][] = [[/gaza|hamas|rafah/i, 'Gaza', 31.4, 34.4], [/houthi|red sea|hodeidah|sanaa/i, 'Red Sea', 14.8, 42.6], [/hormuz/i, 'Strait of Hormuz', 26.6, 56.3], [/tehran/i, 'Tehran', 35.7, 51.4], [/kyiv|kiev/i, 'Kyiv', 50.45, 30.5], [/kharkiv/i, 'Kharkiv', 50, 36.2], [/odes?sa/i, 'Odesa', 46.5, 30.7], [/crimea/i, 'Crimea', 45.2, 34.2], [/moscow|kremlin/i, 'Moscow', 55.75, 37.6], [/beirut|hezbollah|lebanese/i, 'Beirut', 33.9, 35.5], [/damascus|syrian/i, 'Damascus', 33.5, 36.3], [/tel aviv|jerusalem|netanyahu/i, 'Israel', 32, 34.9], [/west bank/i, 'West Bank', 32, 35.25], [/taiwan strait|taipei/i, 'Taiwan Strait', 24.5, 119.5], [/south china sea/i, 'South China Sea', 13, 114], [/pyongyang/i, 'Pyongyang', 39, 125.75], [/kashmir/i, 'Kashmir', 34, 75], [/kabul|taliban/i, 'Kabul', 34.5, 69.2], [/khartoum|darfur/i, 'Khartoum', 15.5, 32.5], [/baghdad/i, 'Baghdad', 33.3, 44.4], [/caracas|maduro/i, 'Caracas', 10.5, -66.9], [/beijing/i, 'Beijing', 39.9, 116.4], [/ukrainian/i, 'Ukraine', 49, 32], [/russian/i, 'Russia', 55, 40], [/iranian/i, 'Iran', 32.5, 54], [/israeli/i, 'Israel', 31.5, 34.9], [/yemeni/i, 'Yemen', 15.5, 48], [/pentagon|white house/i, 'Washington', 38.9, -77]];
+/** Where a headline happens, read from its words. The first place named counts. Null when it names none. */
+export function placeOf(title: string, lands: [string, number, number][]): Spot | null {
+  // "US and Israel launch strikes on Iran" is about Iran: a name after on, in, near and the like counts before one that only comes first
+  let best: Spot | null = null, at = 1e9; const put = (i: number, name: string, lat: number, lon: number): void => { if (i < 0) return; const v = /\b(on|in|into|against|across|at|near|over|off|hits?|rocks?|strikes?) (the |northern |southern |eastern |western |central )?$/i.test(title.slice(0, i)) ? i - 1000 : i; if (v < at) { at = v; best = { name, lat, lon }; } };
+  for (const [re, n, la, lo] of TOWNS) put(title.search(re), n, la, lo); for (const [n, lo, la] of lands) { const m = new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u').exec(title); if (m) put(m.index + m[1]!.length, n, la, lo); } return best;
+}
+const stamp = (s: string): number => Date.parse(s.replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/, '$1-$2-$3T$4:$5:$6Z'));
+export function readNews(body: string, lands: [string, number, number][]): News[] {
+  const seen = new Set<string>(), r: News[] = []; for (const a of (JSON.parse(body).articles ?? []) as any[]) { const title = String(a.title ?? '').replace(/\s+/g, ' ').replace(/ ([,.:;?!%])/g, '$1').trim().slice(0, 160), k = title.toLowerCase().replace(/[^a-z]/g, '').slice(0, 46); if (!title || seen.has(k) || !/^https?:\/\//.test(a.url)) continue; seen.add(k); r.push({ title, site: String(a.domain ?? '').slice(0, 40), url: String(a.url), at: stamp(String(a.seendate)), spot: placeOf(title, lands) }); } return r;
+}
+const clean = (s: string): string => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&(quot|apos|lt|gt|amp);/g, (_, n) => ({ quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' })[n as 'amp']).trim();
+/** The same from a news feed in RSS. */
+export function readWire(body: string, site: string, lands: [string, number, number][]): News[] {
+  const r: News[] = []; for (const m of body.matchAll(/<item>([\s\S]*?)<\/item>/g)) { const f = (k: string): string => clean(new RegExp(`<${k}[^>]*>([\\s\\S]*?)</${k}>`).exec(m[1]!)?.[1] ?? ''), title = f('title').slice(0, 160), url = f('link'), at = Date.parse(f('pubDate')); if (title && at > 0 && /^https:\/\//.test(url)) r.push({ title, site, url, at, spot: placeOf(title, lands) ?? placeOf(f('description'), lands) }); } return r;
+}
+/** Where an aircraft is by now, if it kept its course since it was last heard. */
+export function fly(p: Plane, t: number): [number, number] { const s = max(0, min(180, (t - p.at) / 1000)), d = p.kt * .000514444 * s / 6371, la = p.lat * D, a = p.track * D, q = asin(sin(la) * cos(d) + cos(la) * sin(d) * cos(a)); return [q / D, wrap(p.lon + atan2(sin(a) * sin(d) * cos(la), cos(d) - sin(la) * sin(q)) / D)]; }
+export const wrap = (v: number): number => ((v + 180) % 360 + 360) % 360 - 180;
+/** How far the earth has turned, in radians. */
+const spin = (t: number): number => { const d = t / 86400000 + 2440587.5 - 2451545; return ((280.46061837 + 360.98564736629 * d) % 360) * D; };
+/** Where a satellite is, from its published orbit. Good to some ten kilometres for a few days. */
+export function over(s: Sat, t: number): { lat: number; lon: number; /** Kilometres. */ alt: number } {
+  const n = s.n * 2 * PI / 86400, a = (398600.4418 / (n * n)) ** (1 / 3), dt = (t - s.epoch) / 1000, i = s.i * D, p = a * (1 - s.e * s.e), j = 1.08262668e-3 * 1.5 * (6378.137 / p) ** 2 * n, node = s.node * D - j * cos(i) * dt, peri = s.peri * D + j * (2 - 2.5 * sin(i) ** 2) * dt, M = (s.mean * D + n * dt) % (2 * PI);
+  let E = M; for (let k = 0; k < 8; k++) E -= (E - s.e * sin(E) - M) / (1 - s.e * cos(E)); const nu = 2 * atan(sqrt((1 + s.e) / (1 - s.e)) * tan(E / 2)), r = a * (1 - s.e * cos(E)), u = peri + nu, x = r * (cos(node) * cos(u) - sin(node) * sin(u) * cos(i)), y = r * (sin(node) * cos(u) + cos(node) * sin(u) * cos(i)), z = r * sin(u) * sin(i);
+  return { lat: atan2(z, hypot(x, y)) / D, lon: wrap((atan2(y, x) - spin(t)) / D), alt: r - 6371 };
+}
+/** The spot right below the sun. */
+export function sunAt(t: number): [number, number] { const d = t / 86400000 + 2440587.5 - 2451545, g = (357.529 + .98560028 * d) * D, l = (280.459 + .98564736 * d + 1.915 * sin(g) + .02 * sin(2 * g)) * D, e = 23.439 * D; return [asin(sin(e) * sin(l)) / D, wrap((atan2(cos(e) * sin(l), cos(l)) - spin(t)) / D)]; }
+/** Kilometres between two places, and the direction of the second. */
+export function away(a: number, b: number, c: number, d: number): [number, number] { const p = a * D, q = c * D, l = (d - b) * D; return [6371 * 2 * asin(min(1, sqrt(sin((q - p) / 2) ** 2 + cos(p) * cos(q) * sin(l / 2) ** 2))), atan2(sin(l) * cos(q), cos(p) * sin(q) - sin(p) * cos(q) * cos(l))]; }

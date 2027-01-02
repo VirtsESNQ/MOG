@@ -5,10 +5,10 @@ import type { Recap, Run } from './recap.ts';
 import type { FilmFace } from '../ui/cast.ts';
 /** What every look of the film shares: whole beats, a cut list for the music, and scenes one after the other. */
 export const BPM = 126, B = 60 / BPM;
-export type Style = 'mog' | 'anime' | 'game' | 'tape' | 'cinema';
+export type Style = 'mog' | 'bits' | 'piter';
 export type Ev = { t: number; k: 'key' | 'hit' | 'in' | 'win' | 'loss' | 'rise' | 'pop' | 'tick' | 'shot' | 'slash'; v?: number };
 export type Film = { dur: number; w: number; h: number; /** Seconds of one beat. */ beat: number; ev: Ev[]; full: [number, number][]; draw: (g: G, t: number) => Fx; win: boolean };
-export type Make = { x: Recap; runs: Run[]; props: Props; faces: Map<string, FilmFace>; ink: Ink; w: number; h: number; money: boolean; style?: Style; /** Seconds of one beat, from the music. */ beat?: number };
+export type Make = { x: Recap; runs: Run[]; props: Props; faces: Map<string, FilmFace>; ink: Ink; w: number; h: number; money: boolean; style?: Style; /** The landscapes of the app, by name. */ plates?: Map<string, HTMLImageElement>; /** Seconds of one beat, from the music. */ beat?: number };
 export type Scene = { b: number; draw: (g: G, t: number, u: number, fx: Fx) => void; ev?: (at: number) => Ev[]; full?: boolean };
 export const keys = (s: string, at: number, dur: number): Ev[] => [...s].map((c, i) => ({ t: at + i / s.length * dur, k: 'key' as const, v: c === ' ' ? 0 : 1 }));
 export function assemble(S: Scene[], W: number, H: number, win: boolean, B: number): Film {

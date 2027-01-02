@@ -37,9 +37,11 @@ export function tones(full: C3[], quiet = 0): C3[] { const r = full.map((c, i) =
 const LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i)); let SEED = 1;
 const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
 /** Rows y0 to y1 of one composition. Two neighbouring tones meet in a fixed 4 by 4 pattern, which hides the steps. The top stays quiet, the title and the filters stand there without a box. */
-export function rows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[]): void {
+/** Behind a whole wide window the picture starts further in, so the menu on the left stands on it as well and not on its empty edge. -1 is the left side, 1 the right. */
+export const near = (u: number, full: boolean, k = .7): number => full ? 1 - (1 - u) * k : u;
+export function rows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[], full = false): void {
   const f = FIELDS[k] ?? FIELDS['folds']!, a = w / h, z = a < 1 ? 1.25 : 1;
-  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const v = f(((x + .5) / w * 2 - 1) * a * z + (a < 1 ? .2 : 0), ((y + .5) / h * 2 - 1) * (a < 1 ? 1.1 : 1)), t = v * mix(.35, 1, ss(.03, .24, (y + .5) / h)) * STEPS, i = floor(t), c = T[min(STEPS, i + (t - i > B[(y & 3) * 4 + (x & 3)]! ? 1 : 0))]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
+  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const v = f(near((x + .5) / w * 2 - 1, full && k !== 'disc') * a * z + (a < 1 ? .2 : 0), ((y + .5) / h * 2 - 1) * (a < 1 ? 1.1 : 1)), t = v * mix(.35, 1, ss(.03, .24, (y + .5) / h)) * STEPS, i = floor(t), c = T[min(STEPS, i + (t - i > B[(y & 3) * 4 + (x & 3)]! ? 1 : 0))]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
 }
 /** Limits how bright (dark themes) or how dark (light themes) a gradient may get, so that text on it stays readable. Colours that are quiet enough stay exactly as they are, and light that is held back gains colour, so it does not turn grey. The top is held back further, titles stand there without a box. A little grain is drawn at full sharpness. */
 export function grade(o: Uint8ClampedArray, w: number, h: number, y0: number, y1: number, light: boolean, grain = 7): void {
