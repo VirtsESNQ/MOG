@@ -1,8 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { Json } from '../core/types.ts';
 export const native = '__TAURI_INTERNALS__' in window;
+/** The page for visitors has no core. It answers here. */
+export const outside: { f?: (c: string, a: Json) => Promise<any> } = {};
 /** Production always talks to the native core. The development server uses a separate test database. */
 export async function call<T = any>(c: string, a: Json = {}): Promise<T> {
+  if (outside.f) return outside.f(c, a);
   if (native) return invoke<T>(c, a);
   if (import.meta.env.DEV) { const r = await (await fetch('/__mog' + (globalThis.location?.search ?? ''), { method: 'POST', body: JSON.stringify({ c, a }) })).json(); if (r.error) throw r.error; return r.ok; }
   throw 'MOG runs as a desktop app. Open MOG.app.';

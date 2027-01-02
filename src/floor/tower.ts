@@ -2,7 +2,11 @@ import {swimClub} from './swim';
 import * as T from 'three';
 import type {World,Hit} from './world';
 import {keep} from './save';
-export const levels=['Garage','Reception','Café','Swimming pool','Gym & washroom','Gallery','Penthouse','Helipad'] as const;
+import {SIZE,fill} from './storeys';
+import type {Person} from './people';
+import {clock} from './fx';
+import {STEP} from './controls';
+export const levels=['Garage','Kart track','Reception','Ready room','Trading pit','Café','Arcade','Casino','Bowling alley','Sports hall','Nightclub','Swimming pool','Gym & washroom','Aquarium','Gallery','Penthouse','Observatory','Jump course','Helipad'] as const;
 export type Level=typeof levels[number];
 const art=Object.values(import.meta.glob<string>('../art/land-*-s.webp',{eager:true,import:'default'}));
 const brass=0xcb9b59, ebony=0x171b26,oak=0x774531,ivory=0xf5ebd7,teal=0x145057;
@@ -14,6 +18,9 @@ export class Tower {
  textures=new Set<T.Texture>();
  target?:T.WebGLRenderTarget;
  w:World;level:Level;
+ people:Person[]=[];on=true;/** Sitting in a kart: walking is off. */ride=false;/** Takes the jump key away from walking when it returns true. */space?:()=>boolean;/** Where the last click landed. */point?:T.Vector3;
+ hx=10;hz=8;private old:string[];/** Things you can stand on: x0, z0, x1, z1 and how high their top is. Higher than a step, they are a wall until you jump. */steps:number[][]=[];
+ ground(x:number,z:number,feet:number){let g=0;for(const [a,b,c,d,h] of this.steps)if(h!>g&&h!<=feet+STEP&&x>a!-.12&&x<c!+.12&&z>b!-.12&&z<d!+.12)g=h!;return g;}
  furniture=new Map<T.Object3D,{parts:T.Object3D[];block:number[];key:string}>();
  drag?:{parts:T.Object3D[];block:number[];key:string};
  begin(v:T.Vector2){this.w.ray.setFromCamera(v,this.w.cam);const picked=this.w.ray.intersectObjects(this.scene.children,false)[0];this.drag=picked?this.furniture.get(picked.object):undefined;}
@@ -36,10 +43,10 @@ export class Tower {
    try{localStorage.setItem(this.drag.key,JSON.stringify([p.x,p.z]));}catch{}
    this.drag=undefined;
  }
- constructor(w:World,level:Level){this.w=w;this.level=level;
- const s=this.scene, roof=level==='Helipad',garage=level==='Garage';
+ constructor(w:World,level:Level){this.w=w;this.level=level;this.old=Object.keys(w.panels);const [A,D]=[this.hx,this.hz]=SIZE[level]??[10,8];
+ const s=this.scene, roof=level==='Helipad'||level==='Jump course'||level==='Observatory',garage=level==='Garage';
  s.background=new T.Color(0x101931);s.fog=new T.FogExp2(0x17243b,.013);
- s.environment=w.scene.environment;s.environmentIntensity=.45;
+ s.environment=w.studio;s.environmentIntensity=.45;
  s.add(new T.HemisphereLight(0xfff1de,0xabadce,1.3));
  const light=new T.DirectionalLight(0xffe6c6,1.4);light.position.set(-6,10,3);s.add(light);
  const geo=new T.BoxGeometry(),mats=new Map<number,T.Material>();
@@ -54,27 +61,29 @@ export class Tower {
  return box(x,y,z,width,width*.14,.06,new T.MeshBasicMaterial({map}));};
  const glow=new T.MeshBasicMaterial({color:0xffe3af});
  if(level==='Swimming pool')this.updates.push(swimClub(w,s));else{
- box(0,-.105,0,20,.21,16,roof||garage?0x465269:0x483537);
- for(let i=-9;i<10;i++)box(i,.002,0,.014,.003,16,0x252229);
+ box(0,-.105,0,2*A,.21,2*D,roof||garage?0x465269:0x483537);
+ for(let i=1-A;i<A;i++)box(i,.002,0,.014,.003,2*D,0x252229);
  }
  if(!roof){
- box(0,4.1,0,20,.2,16,ebony);box(0,2,8,20,4,.2,ebony);
- for(const x of [-9,-4,4,9])box(x,3.98,0,.086,.04,15,glow);
- for(const side of [-1,1]){for(let i=-8;i<=8;i+=2)box(side*10,2,i,.18,4,.12,brass);
- box(side*9.96,.42,0,.12,.84,16,ebony);}
- box(0,2,-8,20,4,.12,garage?0x3e4655:ebony);
- for(let i=-9;i<=9;i++)box(i,2,-7.91,.025,4,.04,brass);
- }else for(const side of [-1,1]){box(0,.92,side*8,20,.08,.08,brass);box(10*side,.92,0,.08,.08,16,brass);
- for(let i=-8;i<=8;i+=2){box(10*side,.46,i,.05,.92,.05,ebony);box(i,.46,side*8,.05,.92,.05,ebony);}}
+ box(0,4.1,0,2*A,.2,2*D,ebony);box(0,2,D,2*A,4,.2,ebony);
+ for(const x of A>15?[-16,-8,0,8,16]:[1-A,-4,4,A-1])box(x,3.98,0,.086,.04,2*D-1,glow);
+ for(const side of [-1,1]){for(let i=-D;i<=D;i+=2)box(side*A,2,i,.18,4,.12,brass);
+ box(side*(A-.04),.42,0,.12,.84,2*D,ebony);}
+ box(0,2,-D,2*A,4,.12,garage?0x3e4655:ebony);
+ for(let i=1-A;i<A;i++)box(i,2,.09-D,.025,4,.04,brass);
+ }else for(const side of [-1,1]){box(0,.92,side*D,2*A,.08,.08,brass);box(A*side,.92,0,.08,.08,2*D,brass);
+ for(let i=-D;i<=D;i+=2)box(A*side,.46,i,.05,.92,.05,ebony);for(let i=-A;i<=A;i+=2)box(i,.46,side*D,.05,.92,.05,ebony);}
  if(!garage){
  const city=new T.InstancedMesh(geo,new T.MeshStandardMaterial({color:0x1e2d48}),70),windows=new T.InstancedMesh(geo,glow,1400);
- for(let i=0;i<70;i++){const a=i*2.4,r=22+i%7*4,x=Math.sin(a)*r,z=Math.cos(a)*r,y=10*Math.sin(i*12.7);
+ for(let i=0;i<70;i++){const a=i*2.4,r=12+A+i%7*4,x=Math.sin(a)*r,z=Math.cos(a)*r,y=10*Math.sin(i*12.7);
  city.setMatrixAt(i,new T.Matrix4().makeScale(5,45,5).setPosition(x,y-22.5,z));
  for(let j=0;j<20;j++)windows.setMatrixAt(20*i+j,new T.Matrix4().makeScale(5.04,.16,5.04).setPosition(x,y-j*1.16-.6,z));}
  s.add(city,windows);}
- sign(level,0,3.17,-7.8,4.1);
- const lift=box(7,1.54,-7.6,2.4,3.08,.44,brass,true);box(7,1.5,-7.36,.032,3,.02,ebony);
- act(lift,'Lift',()=>w.openLift());act(sign('Lift',7,3.42,-7.5,2),'Lift',()=>w.openLift());
+ if(!SIZE[level]&&level!=='Nightclub'&&level!=='Casino')sign(level,0,3.17,-7.8,4.1);
+ // Where games fill the back wall, the lift is behind you
+ const front=D!==8||level==='Nightclub'||level==='Casino',lx=front?A-2.2:7,lz=front?D-.35:-7.6,f=front?-1:1;
+ const lift=box(lx,1.54,lz,2.4,3.08,.44,brass,true);box(lx,1.5,lz+f*.24,.032,3,.02,ebony);
+ act(lift,'Lift',()=>w.openLift());const plate=sign('Lift',lx,3.42,lz+f*.1,2);if(front)plate.rotation.y=Math.PI;act(plate,'Lift',()=>w.openLift());
  const note=w.notice;
  const seat=(x:number,z:number)=>{
    const a=box(x,.45,z,1.12,.34,.89,teal,true);
@@ -114,16 +123,18 @@ export class Tower {
  if(mirror){cam.position.copy(w.pos);cam.position.z=-15.3-w.pos.z;cam.lookAt(5,1.82,-7.6);}
  else{cam.position.set(angle?7:-7,3.8,angle?-16:6);cam.lookAt(0,1,angle?4:-12);}
  screen.visible=false;w.r.setRenderTarget(target);w.r.render(mirror?s:w.scene,cam);w.r.setRenderTarget(null);screen.visible=true;});}
- if(roof){for(const x of [-1.1,1.1])box(x,.015,0,.42,.03,4,ivory);box(0,.015,0,2,.03,.43,ivory);
+ if(level==='Helipad'){for(const x of [-1.1,1.1])box(x,.015,0,.42,.03,4,ivory);box(0,.015,0,2,.03,.43,ivory);
  const ring=new T.Mesh(new T.RingGeometry(3.2,3.45,64),glow);ring.rotation.x=-Math.PI/2;ring.position.y=.024;s.add(ring);
  const hull=box(-5,1.35,-3,2,1.66,3.8,teal,true);box(-5,1.5,-.98,1.8,.94,.33,ebony);box(-5,1.42,-6,.36,.38,3.1,teal);
  const rotor=box(-5,2.58,-3,7,.055,.21,ebony);box(-5,2.3,-3,.15,.6,.15,brass);let active=false;act(hull,'Rotor power',()=>active=!active);this.updates.push(t=>{if(active)rotor.rotation.y=t*13;});}
+ fill({w,s,tower:this,box,act,sign,seat,glow},level);
+ let last=0;this.updates.push(t=>{const dt=last?Math.min(.1,t-last):.016;last=t;clock.value+=w.paused?0:dt;for(const p of this.people)p.update(clock.value,w.paused?0:dt,w.calm);});
  }
- move(dx:number,dz:number){const p=this.w.pos;
- const free=(x:number,z:number)=>Math.abs(x)<9.6&&Math.abs(z)<7.5&&!this.blocks.some(([a,b,c,d])=>x>a!&&x<c!&&z>b!&&z<d!);
- const inside=!free(p.x,p.z);if(free(p.x+dx,p.z)||(inside&&Math.abs(p.x+dx)<9.6))p.x+=dx;if(free(p.x,p.z+dz)||(inside&&Math.abs(p.z+dz)<7.5))p.z+=dz;return true;}
- cast(ray:T.Raycaster){const x=ray.intersectObjects(this.scene.children,false)[0];if(!x)return null;
+ move(dx:number,dz:number){if(this.ride)return true;const p=this.w.pos,X=this.hx-.4,Z=this.hz-.5;
+ const free=(x:number,z:number)=>Math.abs(x)<X&&Math.abs(z)<Z&&!this.blocks.some(([a,b,c,d])=>x>a!&&x<c!&&z>b!&&z<d!)&&!this.steps.some(([a,b,c,d,h])=>h!>this.w.leap.at+STEP&&x>a!-.2&&x<c!+.2&&z>b!-.2&&z<d!+.2);
+ const inside=!free(p.x,p.z);if(free(p.x+dx,p.z)||(inside&&Math.abs(p.x+dx)<X))p.x+=dx;if(free(p.x,p.z+dz)||(inside&&Math.abs(p.z+dz)<Z))p.z+=dz;return true;}
+ cast(ray:T.Raycaster){const x=ray.intersectObjects([...this.scene.children,...this.hits.filter(h=>h.o.parent&&h.o.parent!==this.scene).map(h=>h.o)],false)[0];if(!x)return null;this.point=x.point;
  const h=this.hits.find(v=>v.o===x.object)??{o:x.object,l:()=>'',run:()=>{}};
  return {h,p:x.point,uv:x.uv};}
- dispose(){this.target?.dispose();this.textures.forEach(t=>t.dispose());this.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose();if(o instanceof T.InstancedMesh)o.dispose();}});}
+ dispose(){this.on=false;for(const k of Object.keys(this.w.panels))if(!this.old.includes(k))delete this.w.panels[k];for(const p of this.people)p.g.removeFromParent();this.target?.dispose();this.textures.forEach(t=>t.dispose());this.scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();o.material.dispose();if(o instanceof T.InstancedMesh)o.dispose();}});}
 }

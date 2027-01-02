@@ -39,3 +39,12 @@ A small parser evaluates numbers, fields and a fixed list of functions. No user 
 ## Read-only connector
 
 `mog --mcp` (`src-tauri/src/mcp.rs`) speaks MCP over stdio. It opens the database read-only, starts no window, and refuses every tool unless the setting `mcp` is on. `downloads_list` and `downloads_read` only accept files named `Performance*.csv`.
+
+## A visit without MOG
+`npm run visit` packs the trading floor into one page (`public/visit.txt`, not in git, part of `npm run build`). Visit, “Save file for the browser”, adds the sealed journal (AES-GCM, key from the 12 letter code) and saves it as `MOG visit.html`. The page has no connection: songs, market data and live TV stay out. A live visit needs MOG on both sides, because ntfy.sh refuses notes from web pages.
+
+## Storeys
+`src/floor/storeys.ts` holds the people of every storey and the games: trading pit, kart track, casino, sports hall and nightclub. `SIZE` sets a storey that is larger than usual. `src/floor/more.ts` adds the ready room, arcade, bowling alley, aquarium, observatory and jump course; their rules are in `src/core/cabinets.ts`, `alley.ts` and `sky.ts` and run without 3D.
+
+## War room
+`src/floor/ops.ts` draws the map, globe, radar and drone camera. `src/lib/ops.ts` fetches public data through the Rust command `world_feed`, which knows eight fixed addresses (adsb.lol, CelesTrak, USGS, NASA EONET, GDELT, BBC, Al Jazeera) and refuses everything unless `network` and `warLive` are on. Requests carry nothing about the user and are written to `network_log`. Satellite places are worked out on this computer (`src/core/orbit.ts`), and the place of a headline is read from its words. Land shapes in `src/floor/atlas.json` come from Natural Earth (public domain).

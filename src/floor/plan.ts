@@ -2,16 +2,16 @@
 const { max, min, abs, hypot, floor, ceil, round, cos, sin, PI } = Math;
 /** x0, z0, x1, z1 and how high it is. */
 export type Block = [number, number, number, number, number?];
-/** The long trading benches in the back of the hall: desk beside desk, from the middle aisle almost to the walls. */
-export const BENCH = { x: [2.9, 4.72, 6.54, 8.36, 10.18].flatMap(x => [-x, x]), z: [-10.4, -13.15, -15.9, -18.65, -21.4] };
 export const X0 = -14, X1 = 42, Z0 = -24, Z1 = 32, H = 5, DOOR = 3.1;
+/** The back wall of the main floor, two metres behind the carpet. The departments end there as well. */
+export const BACK = -9.5;
 export type RoomId = 'hall' | 'desks' | 'street' | 'lounge' | 'office' | 'war' | 'news' | 'server' | 'vault' | 'cinema' | 'games' | 'range' | 'library' | 'club';
 export type Lamp = { x: number; z: number; c?: [number, number, number]; k?: number; /** bar hangs from the ceiling, spot sits in it, none is light without a lamp. */ as?: 'bar' | 'spot' | 'none' };
 export type Room = { id: RoomId; l: string; at: Block[]; floor: 'stone' | 'rug' | 'wood' | 'dark' | 'none'; /** How long its echo is, 0 to 1. */ echo: number; lamps: Lamp[] };
 const W: [number, number, number] = [1, .78, .52], C: [number, number, number] = [.62, .78, 1], N: [number, number, number] = [1, .9, .76], grid = (xs: number[], zs: number[], o: Partial<Lamp> = {}): Lamp[] => xs.flatMap(x => zs.map(z => ({ x, z, ...o })));
 export const ROOMS: Room[] = [
-  { id: 'hall', l: 'Main floor', at: [[-14, Z0, 14, 10]], floor: 'none', echo: .5, lamps: ([[-9, -21], [0, -21], [9, -21], [-9, -16], [0, -16], [9, -16], [-9.4, -12], [0, -12], [9.4, -12], [-9.4, -6.5], [-9.4, 0], [-9.4, 6.4], [0, -7], [0, 7.2], [9.4, -6.5], [9.4, 0], [9.4, 6.4], [-4.4, -2.4], [4.4, -2.4], [-4.4, 2.2], [4.4, 2.2]] as [number, number][]).map(([x, z]) => ({ x, z })) },
-  { id: 'desks', l: 'Departments', at: [[14, Z0, 42, 10]], floor: 'rug', echo: .5, lamps: grid([18.2, 24, 30, 36.6], [-21, -16, -12, -6.4, .4, 6.8]) },
+  { id: 'hall', l: 'Main floor', at: [[-14, BACK, 14, 10]], floor: 'none', echo: .5, lamps: ([[-9.4, -6.5], [-9.4, 0], [-9.4, 6.4], [0, -7], [0, 7.2], [9.4, -6.5], [9.4, 0], [9.4, 6.4], [-4.4, -2.4], [4.4, -2.4], [-4.4, 2.2], [4.4, 2.2]] as [number, number][]).map(([x, z]) => ({ x, z })) },
+  { id: 'desks', l: 'Departments', at: [[14, BACK, 42, 10]], floor: 'rug', echo: .35, lamps: grid([17.6, 23.2, 28.8, 34.4, 39.8], [-7.7, -3.6, .6, 4.6, 8.3]) },
   { id: 'street', l: 'Boulevard', at: [[-2, 10, 6, 21], [6, 17, 42, 21], [24, 10, 28, 17]], floor: 'stone', echo: .8, lamps: [...grid([-.2, 4.2], [11.6, 19.2], { as: 'spot', k: 1, c: W }), ...grid([9, 14, 19, 26, 32, 38], [19], { as: 'spot', k: 1.05, c: W }), { x: 26, z: 13, as: 'spot', k: 1, c: W }] },
   { id: 'lounge', l: 'Cigar lounge', at: [[-14, 10, -2, 20]], floor: 'wood', echo: .15, lamps: [...grid([-11, -5], [12.4, 17.4], { as: 'spot', k: .72, c: [1, .66, .38] })] },
   { id: 'office', l: 'Your office', at: [[-14, 20, -2, 32]], floor: 'wood', echo: .25, lamps: grid([-10.5, -5.5], [23, 29], { as: 'spot', k: 1, c: W }) },
@@ -27,8 +27,8 @@ export const ROOMS: Room[] = [
 ];
 export type Wall = { /** x: the wall stands at one x and runs along z. */ dir: 'x' | 'z'; at: number; from: number; to: number; gaps: [number, number][]; glass?: boolean; room?: RoomId };
 export const WALLS: Wall[] = [
-  { dir: 'x', at: 14.2, from: Z0 - .3, to: 10.3, gaps: [[.6, 4.4]] }, { dir: 'z', at: 10.2, from: -14, to: 14.3, gaps: [[-1.6, 3.4]] }, { dir: 'z', at: 10.2, from: 14.3, to: 42, gaps: [[24.6, 27.4]] },
-  { dir: 'z', at: Z0 - .2, from: 14, to: 42, gaps: [] }, { dir: 'x', at: 42, from: Z0, to: 32, gaps: [] }, { dir: 'z', at: 32, from: -14, to: 42, gaps: [] },
+  { dir: 'x', at: 14.2, from: BACK - .3, to: 10.3, gaps: [[.6, 4.4]] }, { dir: 'z', at: 10.2, from: -14, to: 14.3, gaps: [[-1.6, 3.4]] }, { dir: 'z', at: 10.2, from: 14.3, to: 42, gaps: [[24.6, 27.4]] },
+  { dir: 'z', at: BACK - .2, from: -14, to: 42, gaps: [] }, { dir: 'x', at: 42, from: BACK - .3, to: 32, gaps: [] }, { dir: 'z', at: 32, from: -14, to: 42, gaps: [] },
   { dir: 'x', at: -2, from: 10, to: 32, gaps: [[13, 17]] }, { dir: 'z', at: 20, from: -14, to: -2, gaps: [[-9.4, -6.8]] },
   { dir: 'x', at: 6, from: 10, to: 17, gaps: [[12.2, 14.8]] }, { dir: 'z', at: 17, from: 6, to: 15, gaps: [], glass: true }, { dir: 'x', at: 15, from: 10, to: 17, gaps: [] }, { dir: 'z', at: 17, from: 15, to: 24, gaps: [[18, 21]] },
   { dir: 'x', at: 24, from: 10, to: 17, gaps: [] }, { dir: 'x', at: 28, from: 10, to: 17, gaps: [] }, { dir: 'z', at: 17, from: 28, to: 42, gaps: [[30.4, 32.6], [37.4, 39.6]] }, { dir: 'x', at: 35, from: 10, to: 17, gaps: [] },
@@ -67,4 +67,4 @@ export class Nav {
 }
 /** The twelve departments: where their island stands and what hangs above it. */
 export type Dept = { id: string; l: string; x: number; z: number; mk: string[] };
-export const DEPTS: Dept[] = ([['futures', 'Futures', ['@ND.1', '@SP.1', '@DJ.1', '@TFS.1']], ['options', 'Options', ['.VIX', '.VXN', 'QQQ', 'SPY']], ['equities', 'Equities', ['NVDA', 'AAPL', 'TSLA', 'MSFT']], ['crypto', 'Crypto', ['BTC.CM=', 'ETH.CM=', 'SOL.CM=', 'XRP.CM=']], ['forex', 'Forex', ['EUR=', 'GBP=', 'JPY=', '.DXY']], ['commodities', 'Commodities', ['@GC.1', '@CL.1', '@SI.1', '@NG.1']], ['rates', 'Fixed income', ['US10Y', 'US2Y', 'US30Y', '@TY.1']], ['macro', 'Macro research', ['.DXY', 'US10Y', '@GC.1', '.SPX']], ['quant', 'Quant', ['.VIX', '@ND.1', 'SMH', 'IWM']], ['risk', 'Risk management', ['.VIX', '@SP.1', '@TY.1', '.DXY']], ['intel', 'Intelligence', ['@CL.1', '@GC.1', '.HSI', '.GDAXI']], ['prop', 'Prop trading', ['@ND.1', '@ND.1', '@SP.1', '@GC.1']]] as [string, string, string[]][]).map(([id, l, mk], i) => ({ id, l, mk, x: [18, 23.4, 30.4, 37.2][i % 4]!, z: [-6.6, -1.7, 6.9][floor(i / 4)]! }));
+export const DEPTS: Dept[] = ([['futures', 'Futures', ['@ND.1', '@SP.1', '@DJ.1', '@TFS.1']], ['options', 'Options', ['.VIX', '.VXN', 'QQQ', 'SPY']], ['equities', 'Equities', ['NVDA', 'AAPL', 'TSLA', 'MSFT']], ['crypto', 'Crypto', ['BTC.CM=', 'ETH.CM=', 'SOL.CM=', 'XRP.CM=']], ['forex', 'Forex', ['EUR=', 'GBP=', 'JPY=', '.DXY']], ['commodities', 'Commodities', ['@GC.1', '@CL.1', '@SI.1', '@NG.1']], ['rates', 'Fixed income', ['US10Y', 'US2Y', 'US30Y', '@TY.1']], ['macro', 'Macro research', ['.DXY', 'US10Y', '@GC.1', '.SPX']], ['quant', 'Quant', ['.VIX', '@ND.1', 'SMH', 'IWM']], ['risk', 'Risk management', ['.VIX', '@SP.1', '@TY.1', '.DXY']], ['intel', 'Intelligence', ['@CL.1', '@GC.1', '.HSI', '.GDAXI']], ['prop', 'Prop trading', ['@ND.1', '@ND.1', '@SP.1', '@GC.1']]] as [string, string, string[]][]).map(([id, l, mk], i) => ({ id, l, mk, x: [17.6, 23.2, 28.8, 34.4][i % 4]!, z: [-6.2, -3.3, -.4][floor(i / 4)]! }));

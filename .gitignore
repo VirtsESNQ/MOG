@@ -18,3 +18,6 @@ src-tauri/ios/Info.plist
 src-tauri/macos/MOG.provisionprofile
 src-tauri/macos/MOG.entitlements
 src-tauri/ios/MOG.entitlements
+
+# Built by npm run visit
+public/visit.txt

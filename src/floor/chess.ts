@@ -17,20 +17,22 @@ export function reply(game: Chess) {
   return action;
 }
 
+/** Where the board stands: on the carpet, between the trade model and the market wall. */
+export const CHESS = -5.8;
 export function chessTable(w: World) {
   const { soft, rod, plane } = w.kit, hall = w.zones.hall;
   const game = new Chess(), canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const g = canvas.getContext('2d')!, texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
-  rod('metal', .48, .54, .08, 0, .04, -10, 32);
-  rod('wood', .22, .31, .68, 0, .41, -10, 32);
-  soft('wood', 1.56, .12, 1.8, 0, .75, -10, 0, .045);
-  soft('brass', 1.51, .012, 1.75, 0, .809, -10, 0, .005);
-  w.solid.push([-.76, -10.87, .76, -9.13, .82]);
-  const board = plane(1.48, 1.72, new T.MeshBasicMaterial({map:texture, toneMapped:false}), 0, .82, -10, 0, hall);
+  rod('metal', .48, .54, .08, 0, .04, CHESS, 32);
+  rod('wood', .22, .31, .68, 0, .41, CHESS, 32);
+  soft('wood', 1.56, .12, 1.8, 0, .75, CHESS, 0, .045);
+  soft('brass', 1.51, .012, 1.75, 0, .809, CHESS, 0, .005);
+  w.solid.push([-.76, CHESS - .87, .76, CHESS + .87, .82]);
+  const board = plane(1.48, 1.72, new T.MeshBasicMaterial({map:texture, toneMapped:false}), 0, .82, CHESS, 0, hall);
   board.rotation.x = -Math.PI / 2;
-  const pieces = new T.Group(); pieces.position.z = -10; hall.add(pieces);
+  const pieces = new T.Group(); pieces.position.z = CHESS; hall.add(pieces);
   const materials = [0x202534, 0xffe6bc].map(color => new T.MeshStandardMaterial({ color, roughness: .32, metalness: .18 }));
   const forms = new Map<PieceSymbol,T.BufferGeometry>();
   for (const type of ['p','r','n','b','q','k'] as const) {
@@ -84,7 +86,7 @@ export function chessTable(w: World) {
     const to=square(i,j);
     if(from && game.moves({square:from,verbose:true}).some(m=>m.to===to)){
       started=true;last=game.move({from,to,promotion:'q'}).san; from=null; wait=game.isGameOver()||level===2?0:.65;
-      w.sound.fx('chip',[0,.85,-10]);
+      w.sound.fx('chip',[0,.85,CHESS]);
     } else from=game.get(to)?.color===game.turn() && from!==to ? to:null;
     paint();
   }});
@@ -93,7 +95,7 @@ export function chessTable(w: World) {
       const side=game.turn();time[side]=Math.max(0,time[side]-dt);
       if(!time[side]){flag=(side==='w'?'Black':'White')+' wins on time';wait=0;paint();return;}
     }
-    if(wait>0 && (wait-=dt)<=0){wait=0;const l=game.moves();last=game.move(level===0?l[Math.floor(Math.random()*l.length)]!:reply(game)).san;w.sound.fx('chip',[0,.85,-10]);paint();}});
+    if(wait>0 && (wait-=dt)<=0){wait=0;const l=game.moves();last=game.move(level===0?l[Math.floor(Math.random()*l.length)]!:reply(game)).san;w.sound.fx('chip',[0,.85,CHESS]);paint();}});
   w.off.push(()=>{ texture.dispose();for(const geo of [...forms.values(),cross,crown,horse])geo.dispose();materials.forEach(m=>m.dispose()); });
   paint();
 }

@@ -31,7 +31,7 @@ export const RELIEFS: Record<string, Scene> = {
     } return sky;
   },
   monolith: (x, y) => {
-    const f = (a: number, b: number, c: number): number => { const [p, q] = turn(a - .95, b + .02, .26), [u, w] = turn(p, c, .72); return min(rbox(u, q, w, .5, .98, .5, .16), max(hypot(u, w) - .1, abs(q) - 2.6)); };
+    const f = (a: number, b: number, c: number): number => { const [p, q] = turn(a - .95, b + .02, .26), [u, w] = turn(p, c, .72); return min(rbox(u, q, w, .5, .98, .5, .16), max(hypot(u, w) - .1, abs(q) - 1.5)); };
     const s = solid([0, 0, -4], norm([x * .3, -y * .3, 1]), f, 7), g = exp(-(hypot((x - 1.02) * .8, y + .05) ** 2) * 1.3); return s ? { l: s.l * 1.25, r: s.r } : { l: .3 * g, r: 0 };
   },
   terraces: (x, y) => {
@@ -62,8 +62,14 @@ export const INKS: Record<string, string> = {
 const B8 = Array.from({ length: 64 }, (_, i) => { let v = 0, x = i & 7, y = i >> 3; for (let b = 0; b < 3; b++) v |= ((x >> b ^ y >> b) & 1) << (5 - 2 * b) | (y >> b & 1) << (4 - 2 * b); return (v + .5) / 64; });
 export type Relief = { cw: number; ch: number; c: number; L: Float32Array; R: Float32Array };
 export const reliefOf = (w: number, h: number): Relief => { const c = h < 200 ? 1 : max(2, Math.round(h / 300)), cw = Math.ceil(w / c), ch = Math.ceil(h / c); return { cw, ch, c, L: new Float32Array(cw * ch), R: new Float32Array(cw * ch) }; };
+/** Left, right, top and bottom of the forms that stand alone. */
+const BOX: Record<string, [number, number, number, number]> = { bell: [.23, 1.83, -.98, .74], monolith: [.1, 1.49, -1.23, 1.26] };
+/** Where a point of the window, -1 to 1 both ways, lies in the scene. A form that stands alone is always whole: on the right of a wide window, in the middle of a tall one. */
+export function placeIn(k: string, a: number): (u: number, v: number) => [number, number] {
+  const b = BOX[k]; if (!b) return (u, v) => [a < 1 ? u * .85 + .55 : u * a, v]; const w = b[1] - b[0], h = b[3] - b[2], s = max(h / 1.76, w / (a < 1 ? 1.76 * a : 1.1 * a)), cx = a < 1 ? 0 : a - .16 - w / s / 2; return (u, v) => [(u * a - cx) * s + (b[0] + b[1]) / 2, v * s + (b[2] + b[3]) / 2];
+}
 /** Lights the rows y0 to y1 of the small picture. */
-export function light(o: Relief, k: string, w: number, h: number, y0: number, y1: number): void { const f = RELIEFS[k] ?? RELIEFS['valley']!, a = w / h; for (let y = y0; y < y1; y++) for (let x = 0; x < o.cw; x++) { const u = (x + .5) * o.c / w * 2 - 1, X = a < 1 ? u * .85 + .55 : u * a, s = f(X, (y + .5) * o.c / h * 2 - 1), i = y * o.cw + x; o.L[i] = s.l; o.R[i] = s.r; } }
+export function light(o: Relief, k: string, w: number, h: number, y0: number, y1: number): void { const f = RELIEFS[k] ?? RELIEFS['valley']!, at = placeIn(k, w / h); for (let y = y0; y < y1; y++) for (let x = 0; x < o.cw; x++) { const s = f(...at((x + .5) * o.c / w * 2 - 1, (y + .5) * o.c / h * 2 - 1)), i = y * o.cw + x; o.L[i] = s.l; o.R[i] = s.r; } }
 const soft = (s: Float32Array, w: number, h: number, r: number): Float32Array => { let a = s; for (let p = 0; p < 2; p++) for (const across of [true, false]) { const o = new Float32Array(w * h), n = across ? w : h, m = across ? h : w, st = across ? 1 : w, ln = across ? w : 1; for (let j = 0; j < m; j++) { let q = 0; const at = (i: number): number => a[j * ln + max(0, min(n - 1, i)) * st]!; for (let i = -r; i <= r; i++) q += at(i); for (let i = 0; i < n; i++) { o[j * ln + i * st] = q / (2 * r + 1); q += at(i + r + 1) - at(i - r); } } a = o; } return a; };
 /** Turns light into four inks and a glow. */
 export function ink(o: Uint8ClampedArray, z: Relief, w: number, h: number, id: string, twist: (c: C3) => C3, day: boolean): void {

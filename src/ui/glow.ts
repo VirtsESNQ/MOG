@@ -7,7 +7,7 @@ export const SHAPES: Record<string, (x: number, y: number) => number> = {
   horizon: (x, y) => (hypot(x - .75, y - 3) - 2.68) / (.62 + .16 * x),
   ribbon: (x, y) => { const u = x * .92 + y * .38 - .62 - .16 * sin(y * 2.1), h = .46 + .2 * y; return (sqrt(u * u + .02) - h) / .62; },
   drape: (x, y) => { const u = x * .8 + y * .34, v = y * .8 - x * .3; return .16 + .62 * sin(u * 2.5 + 1.15 * sin(v * 1.5 + .4) + 2.5) + .9 * ss(-.3, -1.6, x); },
-  fan: (x, y) => (-.98 - atan2(y - 1.7, x + .75)) * -1.5 * (hypot(x + .75, y - 1.7) * .22 + .55),
+  fan: (x, y) => (-.98 - atan2(y - 1.7, 1.2 - x)) * -1.5 * (hypot(x - 1.2, y - 1.7) * .22 + .55),
 };
 export const GLOWS: [string, string][] = [['crest', 'Crest'], ['tide', 'Tide'], ['horizon', 'Horizon'], ['ribbon', 'Ribbon'], ['drape', 'Drape'], ['fan', 'Fan']];
 /** Far, middle and hot on the lit side, the light of the edge, the second colour behind it, the quiet ground. */

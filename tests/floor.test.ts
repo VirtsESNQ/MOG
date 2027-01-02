@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEPTS, Nav, ROOMS, WALLS, X0, X1, Z0, Z1, clear, roomAt, Sight, wallBlocks } from '../src/floor/plan.ts';
+import { BACK, DEPTS, Nav, ROOMS, WALLS, X0, X1, Z0, Z1, clear, roomAt, Sight, wallBlocks } from '../src/floor/plan.ts';
 describe('plan of the 3D floor', () => {
-  it('covers the whole storey without gaps or overlaps', () => { for (let x = X0 + .5; x < X1; x += 1) for (let z = Z0 + .5; z < Z1; z += 1) expect(ROOMS.filter(r => r.at.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])).length, `${x} ${z}`).toBe(1); });
+  it('covers the whole storey without gaps or overlaps', () => { for (let x = X0 + .5; x < X1; x += 1) for (let z = Z0 + .25; z < Z1; z += 1) expect(ROOMS.filter(r => r.at.some(b => x > b[0] && x < b[2] && z > b[1] && z < b[3])).length, `${x} ${z}`).toBe(z < BACK ? 0 : 1); });
   it('reaches every room on foot from the entrance', () => { const n = new Nav(wallBlocks()); for (const r of ROOMS) { const b = r.at[0]!, w = n.way(0, 8, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2); expect(w, r.id).not.toBeNull(); let p: [number, number] = [0, 8]; for (const q of w!) { expect(clear(p[0], p[1], q[0], q[1], wallBlocks(), .1), `${r.id} ${p} ${q}`).toBe(true); p = q; } } });
   it('sees only what openings let through', () => { const s = new Sight(), a = s.from(.9, 6); expect(a.has('hall')).toBe(true); expect(a.has('street')).toBe(true); expect(a.has('range')).toBe(false); expect(s.from(40, 30).has('hall')).toBe(false); expect(s.from(10, 19).has('war'), 'through the glass').toBe(true); expect([...s.from(40, 14)]).not.toContain('hall'); });
   it('puts every opening inside its wall and every department in its room', () => { for (const w of WALLS) for (const [a, b] of w.gaps) { expect(a).toBeGreaterThanOrEqual(w.from); expect(b).toBeLessThanOrEqual(w.to); } for (const d of DEPTS) expect(roomAt(d.x, d.z)).toBe('desks'); });
@@ -10,9 +10,11 @@ describe('plan of the 3D floor', () => {
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 import { defaultChannel, standbyChannel, stations, tvTransform, volumeAt } from '../src/floor/broadcast.ts';
 describe('live TV wall', () => {
-  it('can be reached in the extended hall', () => {
-    expect(roomAt(-9, -15)).toBe('hall');
-    expect(new Nav(wallBlocks()).way(0, 8, -9, -12)).not.toBeNull();
+  it('can be reached on the main floor, which ends just behind the carpet', () => {
+    expect(roomAt(-9, -9)).toBe('hall');
+    expect(roomAt(-9, -12)).toBeNull();
+    expect(new Nav(wallBlocks()).way(0, 8, -9, -8.5)).not.toBeNull();
+    expect(new Sight().from(0, 0).has('desks')).toBe(true);
   });
   it('matches the camera at all four corners, including oblique angles', () => {
     const cam = new PerspectiveCamera(66, 1.5, .05, 260);
