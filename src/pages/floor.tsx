@@ -15,7 +15,7 @@ import { pl } from '../lib/format.ts';
 import { native, q } from '../lib/db.ts';
 import { tradeBars } from '../lib/journal.ts';
 import { candles, kept, newest, price, quotes, useMarkets } from '../lib/markets.ts';
-import { get, go, goBack, modal, onPhone, openTrade, setSetting, today, useCounted, useStore } from '../lib/store.ts';
+import { get, go, goBack, modal, onPhone, onWindows, openTrade, setSetting, today, useCounted, useStore } from '../lib/store.ts';
 import { isGun, TOOLS, type ToolId } from '../floor/toys.ts';
 import { untilOpen } from '../floor/clock.ts';
 import { LiveTV } from '../floor/LiveTV.tsx';
@@ -160,7 +160,7 @@ export function Floor() {
   useEffect(() => { if (!hint) return; const t = setTimeout(() => sh(false), 9000); return () => clearTimeout(t); }, [hint]);
   const tip = view === 'over' ? '' : touch ? hint && 'Drag to look around, walk with the stick. Tap anything to use it.' : hold === 'on' ? hint && 'W A S D to walk, Shift to run, Space to jump. E or click to use things, P for your phone, Esc frees the mouse.' : hold === 'no' ? hint && 'Walk with W A S D, drag to look around. Click anything to use it.' : 'Click to look around with the mouse';
   if (bad) return <Empty title="3D mode is not available" action={<Btn onClick={leave}>Back to MOG</Btn>}>{bad}</Empty>;
-  return <div className="floor" data-native={native && !onPhone() || undefined}>
+  return <div className="floor" data-native={native && !onPhone() && !onWindows() || undefined}>
     {ready && w.current && w.current.broadcasts.map((_,i) => <LiveTV key={i} slot={i} world={w.current!} online={on} open={tv === i} close={() => setTV(null)} switchTo={() => watch((i+1)%w.current!.broadcasts.length)} />)}
     <canvas ref={cv} aria-label="Trading floor. Use the buttons below to go to a place." />{!ready && <div className="absolute inset-0 grid place-items-center"><Spin /></div>}
     {!busy && tv === null && <span className="openclock">NY open <b>{countdown}</b></span>}

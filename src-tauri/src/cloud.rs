@@ -194,7 +194,10 @@ pub fn beside(path: &str, to: &Path) -> R<()> {
     if let Some(f) = p.parent().map(|x| x.join("Files")) { for d in FILES { copy_tree(&f.join(d), &to.join(d))?; } }
     Ok(())
 }
-pub fn synced(p: &Path) -> bool { p.components().any(|c| matches!(c.as_os_str().to_str(), Some("Mobile Documents" | "CloudStorage" | "OneDrive" | "iCloudDrive" | "My Drive" | "Meine Ablage"))) }
+/// Known by the name of the folder. OneDrive for work adds the company ("OneDrive - Firm"), Dropbox the kind of account ("Dropbox (Personal)").
+pub fn synced(p: &Path) -> bool {
+    p.components().filter_map(|c| c.as_os_str().to_str()).map(str::to_lowercase).any(|n| matches!(n.as_str(), "mobile documents" | "cloudstorage" | "onedrive" | "iclouddrive" | "my drive" | "meine ablage" | "dropbox") || n.starts_with("onedrive - ") || n.starts_with("dropbox ("))
+}
 
 #[cfg(test)]
 mod tests {
@@ -217,5 +220,6 @@ mod tests {
     #[test] #[ignore] fn icloud_drive_is_recognised() { let r = roots(Path::new(&std::env::var("HOME").unwrap())); assert_eq!(upload(&r[0].path).0, Some(true)); }
     #[test] fn keeps_fourteen_days() { let (b, a) = (fake(), app(&tmp("c8"))); note(&a, "x"); choose(&a, &b, Some("icloud".into())).unwrap(); let t = target(&a.home, &b).unwrap().unwrap(); fs::create_dir_all(&t).unwrap(); for i in 1..=20 { fs::write(t.join(format!("MOG-{}-daily.mogbackup", now() - i * DAY)), b"x").unwrap(); } fs::write(t.join("mine.txt"), b"x").unwrap(); save(&a, &b, true).unwrap(); assert_eq!(dailies(&t).len(), KEEP); assert!(now() - dailies(&t)[0].0 < 60_000); assert!(t.join("mine.txt").exists()); }
     #[test] fn a_missing_cloud_folder_is_reported_and_the_journal_stays() { let (b, a) = (fake(), app(&tmp("c9"))); note(&a, "x"); choose(&a, &b, Some("icloud".into())).unwrap(); fs::remove_dir_all(b.join("Library/Mobile Documents")).unwrap(); assert!(save(&a, &b, true).is_err()); assert!(conf(&a.home)["error"].is_string()); assert!(!b.join("Library/Mobile Documents").exists()); assert_eq!(notes(&a), 1); }
+    #[test] fn work_and_dropbox_folders_count_as_synced() { for x in ["OneDrive", "onedrive", "OneDrive - Firm", "Dropbox", "Dropbox (Personal)", "iCloudDrive", "My Drive"] { assert!(synced(&Path::new("Users").join("a").join(x).join("MOG")), "{x}"); } for x in ["Trading", "OneDriveBackup", "My Dropbox notes"] { assert!(!synced(&Path::new("Users").join("a").join(x).join("MOG")), "{x}"); } }
     #[test] fn the_live_journal_never_moves_into_a_synced_folder() { let (b, a) = (fake(), app(&tmp("c10"))); assert!(crate::move_dir(&a, b.join("Library/CloudStorage/GoogleDrive-a@b.c/Meine Ablage").to_string_lossy().into()).is_err()); assert!(!synced(Path::new("/Volumes/T7/MOG"))); }
 }
