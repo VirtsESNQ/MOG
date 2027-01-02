@@ -1,6 +1,6 @@
 /** Trade files that arrive through the web version. Read the same way on the phone, on the upload page and on the Mac. */
 import type { Exec, Instrument } from './types.ts';
-import { autoMap, dedupeKeys, onlyNew, detectDelimiter, parseCsv, parseFills, type Fill, type Grid, type Mapping } from './importers.ts';
+import { autoMap, dedupeKeys, onlyNew, detectDelimiter, parseCsv, parseFills, settled, type Fill, type Grid, type Mapping } from './importers.ts';
 import { sha256, type Slim, type Snap } from './phone.ts';
 import { core, goalRisk, group, rMultiple } from './trades.ts';
 import { tradingDate } from './time.ts';
@@ -17,7 +17,7 @@ export const fileName = (u: Upload): string => { const n = (u.name.split(/[\\/]/
 const NEED = ['date', 'symbol', 'side', 'qty', 'price'] as const;
 /** Without a saved mapping, a list of fills only counts as clear when every time names its own zone. A wrong guess would move trades to another day. */
 export function clear(g: Grid, m: Mapping): boolean { if (m.kind === 'tradovate-performance') return true; if (NEED.some(k => !m.cols[k]) || m.cols.time) return false; const i = g[m.header]!.indexOf(m.cols.date!), r = g.slice(m.header + 1); return r.length > 0 && r.every(x => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/.test(x[i] ?? '')); }
-export function choose(g: Grid, o: Pick<Imp, 'tz' | 'perf' | 'maps'>): Mapping | null { const m = autoMap(g, o.tz), s = o.maps[headerSig(g, m)]; return s ?? (m.kind === 'tradovate-performance' ? { ...m, tz: o.perf } : clear(g, m) ? m : null); }
+export function choose(g: Grid, o: Pick<Imp, 'tz' | 'perf' | 'maps'>): Mapping | null { const m = autoMap(g, o.tz), s = o.maps[headerSig(g, m)]; return s && settled(s, g) ? s : (m.kind === 'tradovate-performance' ? { ...m, tz: o.perf } : clear(g, m) ? m : null); }
 
 /* A trade that is only in a file has no id yet. Its first fill gives it one that the Mac finds again after the import. */
 const bare = (key: string): string => key.slice(key.indexOf('|') + 1);
@@ -33,9 +33,9 @@ export async function preview(files: Upload[], s: Snap): Promise<{ trades: Slim[
   const p = s.imp, seen: Seen[] = [], execs: (Exec & { m: string })[] = [], from = new Map<string, string>(), done = new Set<string>(); if (!p) return { trades: [], files: [] };
   const insts = new Map(Object.entries(p.inst).map(([id, [pv, a]]) => [id, { id, point_value_u: pv, asset_class: a } as Instrument])), have = new Map(Object.entries(p.have).map(([a, h]) => [a, new Set(h.match(/.{12}/g) ?? [])]));
   for (const f of [...files].sort((a, b) => a.at - b.at)) {
-    const r: Seen = { id: f.id, name: f.name, at: f.at, fills: 0, trades: 0, known: 0, note: '' }; seen.push(r); let fills: Fill[], bad = 0, m0 = '';
-    try { const g = toGrid(f.text), m = choose(g, p); if (!m) { r.note = 'MOG does not know this format yet. Open the file once in Data Center on your Mac.'; continue; } m0 = m.kind; const x = parseFills(g, m, insts); fills = x.fills; bad = x.errors.length; } catch { r.note = 'This file could not be read.'; continue; }
-    if (!fills.length) { r.note = 'No trades were found in this file.'; continue; } const un = [...new Set(fills.filter(x => !insts.has(x.sym.root)).map(x => x.sym.root))]; if (un.length) { r.note = `Unknown instrument: ${un.join(', ')}. Import this file on your Mac.`; continue; }
+    const r: Seen = { id: f.id, name: f.name, at: f.at, fills: 0, trades: 0, known: 0, note: '' }; seen.push(r); let fills: Fill[], bad = 0, m0 = '', stop = '';
+    try { const g = toGrid(f.text), m = choose(g, p); if (!m) { r.note = 'MOG does not know this format yet. Open the file once in Data Center on your Mac.'; continue; } m0 = m.kind; const x = parseFills(g, m, insts); fills = x.fills; bad = x.errors.length; stop = x.stop ?? ''; } catch { r.note = 'This file could not be read.'; continue; }
+    if (!fills.length) { r.note = stop || 'No trades were found in this file.'; continue; } const un = [...new Set(fills.filter(x => !insts.has(x.sym.root)).map(x => x.sym.root))]; if (un.length) { r.note = `Unknown instrument: ${un.join(', ')}. Import this file on your Mac.`; continue; }
     const acc = new Map<string, string>(); for (const n of new Set(fills.map(x => x.account ?? ''))) acc.set(n, n ? p.names[await nameKey(n)] ?? '' : p.acc); const id = (x: Fill): string => acc.get(x.account ?? '')!;
     const { left, keys } = onlyNew(fills, dedupeKeys(fills, id), id, execs); let old = 0;
     for (let i = 0; i < fills.length; i++) { const x = fills[i]!, a = id(x), m = await mark(keys[i]!), k = a + m; if (a ? have.get(a)?.has(m) : [...have.values()].some(h => h.has(m))) { r.known++; continue; } if (x.ts < p.floor) { old++; continue; } if (!left[i] || done.has(k)) continue; done.add(k); r.fills++; const e = { id: `${f.id}|${i}`, dedupe_key: keys[i]!, m, account_id: a, instrument_id: x.sym.root, contract_id: x.sym.id, ts: x.ts, side: x.side, qty_u: left[i]!, price_u: x.price_u, broker_id: x.id, source: m0, commission_u: x.commission_u != null ? Math.round(x.commission_u * left[i]! / x.qty_u) : Math.round(((p.rate[a] ?? p.rate[''] ?? {})[x.sym.root] ?? 0) * left[i]! / 1e6), fees_u: Math.round(x.fees_u * left[i]! / x.qty_u), seq: x.line } as Exec & { m: string }; execs.push(e); from.set(e.id, f.id); }
