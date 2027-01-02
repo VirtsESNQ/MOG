@@ -1,7 +1,7 @@
 import { candlesAt, contracts, lotsOf, names, priceAt, weekNo, WHEN, type Run } from './recap.ts';
 import { LOGO, chart, clamp, dollars, lerp, out, price, sign, signed, soft, span, type G } from './draw.ts';
 import { assemble, type Ev, type Film, type Make, type Scene } from './cut.ts';
-import { put, rgb } from './props.ts';
+import { rgb, still } from './props.ts';
 import { hhmm, NY } from '../core/time.ts';
 import type { Fx } from './lens.ts';
 /** What the three video templates share: type, cards in space, a landscape of your own candles, pixels that dissolve, halftone, a cursor, and cards with the facts of a trade. Everything is drawn here, nothing is taken from another film. */
@@ -82,7 +82,7 @@ export function facts(m: M, val: number, cash: boolean) {
 export type Facts = ReturnType<typeof facts>;
 /** A trade inside a fixed number of beats: a short way in, the hold, and time for the result. */
 export function ride(r: Run, B: number, b: number): { in: number; out: number; at: (t: number) => number; lag: number; ev: (a: number) => Ev[] } {
-  const pre = b >= 6 ? 2 : 1, post = b >= 6 ? Math.min(3, b * .36) : 1.5, a = pre * B, z = (b - post) * B, s0 = Math.min(r.in - r.step, r.first + 9 * r.step), at = (t: number): number => t < a ? lerp(s0, r.in, soft(t / a) * .35 + clamp(t / a) * .65) : lerp(r.in, r.out, clamp((t - a) / (z - a))), n = Math.floor((z - a) / B);
+  const pre = b >= 6 ? 1 : .5, post = b >= 6 ? 2.5 : 1.5, a = pre * B, z = (b - post) * B, s0 = Math.min(r.in - r.step, r.first + 9 * r.step), at = (t: number): number => t < a ? lerp(s0, r.in, soft(t / a) * .35 + clamp(t / a) * .65) : lerp(r.in, r.out, clamp((t - a) / (z - a))), n = Math.floor((z - a) / B);
   return { in: a, out: z, at, lag: (r.out - r.in) / (z - a) * .06, ev: o => [{ t: o + a, k: 'in' }, ...Array.from({ length: n }, (_, k): Ev => { const q = priceAt(r, at(a + (k + .5) * B)); return { t: o + a + (k + .5) * B, k: 'tick', v: clamp(.5 + (q - r.entry) * r.t.direction / Math.max(1e-9, r.hi - r.lo) * .5) }; }), { t: o + z, k: r.val >= 0 ? 'win' : 'loss' }] };
 }
 /** Which shot of a long trade is on, and how long it has been. A short hold stays one shot. 0 wide, 1 close on the price, 2 tilted. */
@@ -97,7 +97,8 @@ export function film(g: G, r: Run, ts: number, b: { x: number; y: number; w: num
 export const bestOf = (r: Run, ts: number, live: (r: Run, t: number) => number): number => { let m = 0; for (const k of r.knots) if (k.t > r.in && k.t <= ts) m = Math.max(m, live(r, k.t)); return Math.max(m, live(r, ts)); };
 /** Shares beats between the trades. The film stays as long as its music, however many there are. */
 export const share = (beats: number, n: number): number[] => Array.from({ length: n }, (_, i) => Math.floor(beats * (i + 1) / n) - Math.floor(beats * i / n));
-export const hero = (g: G, m: M, win: boolean, u: number, x: number, y: number, s: number): void => put(g, win ? m.props.bull : m.props.bear, win ? u : ((Math.floor(u * 48) % 16 + 16) % 16 + .5) / 48, x, y, s);
+/** The candle of the day, seen from the side that faces the middle. t in seconds. */
+export const hero = (g: G, m: M, win: boolean, t: number, x: number, y: number, s: number): void => still(g, win ? m.props.bull : m.props.bear, win ? 20 : 1, t, x, y, s);
 /** Takes the colour out of what is drawn so far. */
 export const wash = (g: G, W: number, H: number, mode: GlobalCompositeOperation, col: string, a = 1): void => { g.save(); g.globalCompositeOperation = mode; g.globalAlpha = a; g.fillStyle = col; g.fillRect(0, 0, W, H); g.restore(); };
 /** A small finished chart, for cards and thumbnails. */
