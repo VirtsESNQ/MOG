@@ -9,7 +9,7 @@ import { excursion } from '../core/exits.ts';
 import { rthCoverage } from '../core/bars.ts';
 import { clear, decodeText, headerSig } from '../core/upload.ts';
 export { headerSig };
-import { autoMap, dedupeKeys, onlyNew, type Held, detectDelimiter, display, isSierra, isSim, parseCsv, parseFills, parseOhlcv, symbol, type Fill, type Grid, type Mapping, type Parsed } from '../core/importers.ts';
+import { autoMap, dedupeKeys, onlyNew, type Held, detectDelimiter, display, isSierra, isSim, parseCsv, parseFills, parseOhlcv, settled, symbol, type Fill, type Grid, type Mapping, type Parsed } from '../core/importers.ts';
 import { clean } from '../core/bars.ts';
 import { twin } from '../core/feeds.ts';
 import { edit, get, refresh, set, setSetting, toast } from './store.ts';
@@ -187,7 +187,7 @@ const bestAccount = (): string => get().s.importAccount || (get().accounts.filte
 export async function autoPerformance(name: string, by: Uint8Array<ArrayBuffer>): Promise<Got | null> { const { grid } = await readGrid(name, by), m = mapFor(grid); if (m.kind !== 'tradovate-performance') return null; const acc = bestAccount() || (get().accounts.some(a => !a.archived) ? '' : (await makeAccounts({ '': 'new:Trading account' }))['']!); if (!acc) throw Error('Choose the account for new trades in Data Center, Trade imports'); const p = await plan(name, by, grid, m, { '': acc }, false), z = await matchZone(p.parsed.fills.map(f => ({ contract: f.sym.id, ts: f.ts, price: fromU(f.price_u) })), m.tz); return commit(z && z.tz !== m.tz ? await plan(name, by, grid, { ...m, tz: z.tz }, { '': acc }, false) : p); }
 /** Imports a trade file without questions. Only a known, saved or unmistakable format passes, everything else waits for the user. */
 export async function importTrades(name: string, by: Uint8Array<ArrayBuffer>): Promise<Got> {
-  const { grid } = await readGrid(name, by), auto = mapFor(grid), [sv] = await q('SELECT mapping FROM import_mappings WHERE header_sig=?1 ORDER BY created_at DESC', [headerSig(grid, auto)]); if (!sv && !clear(grid, auto)) throw Error('This format needs a mapping. Open it in Data Center once and save the mapping.');
+  const { grid } = await readGrid(name, by), auto = mapFor(grid), sv = (await q('SELECT mapping FROM import_mappings WHERE header_sig=?1 ORDER BY created_at DESC', [headerSig(grid, auto)])).find(r => settled(JSON.parse(r.mapping), grid)); if (!sv && !clear(grid, auto)) throw Error('This format needs a mapping. Open it in Data Center once and save the mapping.');
   let m: Mapping = sv ? JSON.parse(sv.mapping) : auto; const p = await plan(name, by, grid, m, {}, false); if (p.parsed.stop) throw Error(p.parsed.stop); if (!p.parsed.fills.length && p.parsed.errors.length) throw Error('No trades could be read in this file.'); if (p.unknown.length) throw Error(`Unknown instruments: ${p.unknown.join(', ')}`);
   if (m.kind === 'tradovate-performance' || isSierra(grid[m.header])) { const z = await matchZone(p.parsed.fills.map(f => ({ contract: f.sym.id, ts: f.ts, price: fromU(f.price_u) })), m.tz); if (z && z.tz !== m.tz) m = { ...m, tz: z.tz }; }
   const acc = await guessAccounts(p.parsed.fills); if (p.accounts.some(a => !acc[a])) throw Error('Choose the account for new trades in Data Center, Trade imports'); const seen = await plan(name, by, grid, m, acc, false); /* Nothing new: no account is created for it either. */ if (seen.dup.every(Boolean)) return { trades: 0, fills: 0, ids: [], import: '' }; return commit(await plan(name, by, grid, m, await makeAccounts(acc), false));

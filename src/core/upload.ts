@@ -1,6 +1,6 @@
 /** Trade files that arrive through the web version. Read the same way on the phone, on the upload page and on the Mac. */
 import type { Exec, Instrument } from './types.ts';
-import { autoMap, dedupeKeys, onlyNew, detectDelimiter, parseCsv, parseFills, type Fill, type Grid, type Mapping } from './importers.ts';
+import { autoMap, dedupeKeys, onlyNew, detectDelimiter, parseCsv, parseFills, settled, type Fill, type Grid, type Mapping } from './importers.ts';
 import { sha256, type Slim, type Snap } from './phone.ts';
 import { core, goalRisk, group, rMultiple } from './trades.ts';
 import { tradingDate } from './time.ts';
@@ -17,7 +17,7 @@ export const fileName = (u: Upload): string => { const n = (u.name.split(/[\\/]/
 const NEED = ['date', 'symbol', 'side', 'qty', 'price'] as const;
 /** Without a saved mapping, a list of fills only counts as clear when every time names its own zone. A wrong guess would move trades to another day. */
 export function clear(g: Grid, m: Mapping): boolean { if (m.kind === 'tradovate-performance') return true; if (NEED.some(k => !m.cols[k]) || m.cols.time) return false; const i = g[m.header]!.indexOf(m.cols.date!), r = g.slice(m.header + 1); return r.length > 0 && r.every(x => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)$/.test(x[i] ?? '')); }
-export function choose(g: Grid, o: Pick<Imp, 'tz' | 'perf' | 'maps'>): Mapping | null { const m = autoMap(g, o.tz), s = o.maps[headerSig(g, m)]; return s ?? (m.kind === 'tradovate-performance' ? { ...m, tz: o.perf } : clear(g, m) ? m : null); }
+export function choose(g: Grid, o: Pick<Imp, 'tz' | 'perf' | 'maps'>): Mapping | null { const m = autoMap(g, o.tz), s = o.maps[headerSig(g, m)]; return s && settled(s, g) ? s : (m.kind === 'tradovate-performance' ? { ...m, tz: o.perf } : clear(g, m) ? m : null); }
 
 /* A trade that is only in a file has no id yet. Its first fill gives it one that the Mac finds again after the import. */
 const bare = (key: string): string => key.slice(key.indexOf('|') + 1);
