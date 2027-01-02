@@ -26,7 +26,8 @@ More, Data Center, Import a broker file (or drop the file on the import window).
 | Source | Status |
 | --- | --- |
 | Tradovate "Performance.csv" | Recognised automatically. Checked against a real export: fills and P&L matched. The file has no commissions, so enter your cost per side. |
-| Any CSV, TSV or Excel list of fills (NinjaTrader, MotiveWave, Sierra Chart, TradingView, Rithmic and others) | Map the columns once, save the mapping. No format of these programs was assumed or tested with real files. |
+| Sierra Chart Trade Activity Log | Show only fills, then File, **Save Log As**. Columns and accounts are recognised. Check the clock once: it is the Global Time Zone in Sierra Chart. Practice accounts (Sim1, Sim2) become Demo accounts. Do not use File, Export: it writes raw prices, often 100 times too high, and UTC times. MOG refuses such prices for the built-in contracts. Built from Sierra Chart’s documentation and posted examples, not tested with a real file. |
+| Any CSV, TSV or Excel list of fills (NinjaTrader, MotiveWave, TradingView, Rithmic and others) | Map the columns once, save the mapping. No format of these programs was assumed or tested with real files. |
 | Sierra Chart `.scid` and other binary files | Not supported. |
 
 A file MOG knows (Tradovate Performance or a saved mapping) is imported at once. Anything unclear shows every row first. Afterwards you see the new trades and can write down feelings, plan, mistakes, notes and the day in the same window. Trades you already have are skipped on their own: the same file again, a longer export, the same trades in another format or through the upload link, trades you typed in, corrected or put in the trash. Every import can be rolled back in Data Center, Trade imports.

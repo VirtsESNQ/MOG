@@ -9,7 +9,7 @@ import { excursion } from '../core/exits.ts';
 import { rthCoverage } from '../core/bars.ts';
 import { clear, decodeText, headerSig } from '../core/upload.ts';
 export { headerSig };
-import { autoMap, dedupeKeys, onlyNew, type Held, detectDelimiter, display, parseCsv, parseFills, parseOhlcv, symbol, type Fill, type Grid, type Mapping, type Parsed } from '../core/importers.ts';
+import { autoMap, dedupeKeys, onlyNew, type Held, detectDelimiter, display, isSierra, isSim, parseCsv, parseFills, parseOhlcv, symbol, type Fill, type Grid, type Mapping, type Parsed } from '../core/importers.ts';
 import { clean } from '../core/bars.ts';
 import { twin } from '../core/feeds.ts';
 import { edit, get, refresh, set, setSetting, toast } from './store.ts';
@@ -52,8 +52,8 @@ export async function duplicate(t: Trade): Promise<void> { const p = await parts
 // ---- Imports ----
 export const macZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || NY;
 export const ZONE_IDS = ['America/New_York', 'Europe/Berlin', 'America/Chicago', 'UTC', 'Europe/London', 'America/Los_Angeles', 'Asia/Tokyo', 'Asia/Singapore', 'Asia/Dubai', 'Australia/Sydney'];
-/** Tradovate writes the clock of the computer that exported the file, so that is the first guess. */
-export const mapFor = (g: Grid): Mapping => { const m = autoMap(g, get().s.importTz); return m.kind === 'tradovate-performance' ? { ...m, tz: macZone() } : m; };
+/** Tradovate writes the clock of the computer that exported the file, so that is the first guess. For Sierra Chart too, but there the user confirms it. */
+export const mapFor = (g: Grid): Mapping => { const m = autoMap(g, get().s.importTz); return m.kind === 'tradovate-performance' || isSierra(g[m.header]) ? { ...m, tz: macZone() } : m; };
 const rezone = (ts: number, from: string, to: string): number => { const w = new Date(local(ts, from)).toISOString(); return zoned(w.slice(0, 10), w.slice(11, 23), to); };
 export type ZoneCheck = { tz: string; hits: number; n: number; now: number };
 /** Finds the file's time zone from the prices: a fill must lie inside the candle of its own minute. Null when candles are missing or the result is not clear. */
@@ -168,7 +168,7 @@ export async function guessAccounts(fills: Fill[]): Promise<Record<string, strin
   const out: Record<string, string> = {}, act = get().accounts.filter(a => !a.archived), low = (x: string | null | undefined): string => (x ?? '').trim().toLowerCase();
   for (const n of new Set(fills.map(f => f.account ?? ''))) {
     if (!n) { const d = bestAccount(); if (d) out[n] = d; else if (!act.length) out[n] = 'new:Trading account'; continue; }
-    const hit = act.find(a => low(a.external_id) === low(n)) ?? act.find(a => low(a.name) === low(n)); if (hit) { out[n] = hit.id; continue; }
+    const hit = act.find(a => low(a.external_id) === low(n)) ?? act.find(a => low(a.name) === low(n)); if (hit) { out[n] = hit.id; continue; } /* Practice trades never join an account on their own. */ if (isSim(n)) { out[n] = 'new:' + n; continue; }
     const mine = fills.filter(f => f.account === n).slice(0, 40); let to = ''; for (const a of act.filter(a => !a.external_id && !Object.values(out).includes(a.id))) {
       const [c] = await q<{ n: number }>('SELECT count(*) n FROM executions WHERE account_id=?1 AND deleted_at IS NULL', [a.id]); if (!c!.n) { to ||= a.id; continue; }
       let same = false; for (const f of mine) { const [r] = await q<{ n: number }>('SELECT count(*) n FROM executions WHERE account_id=?1 AND contract_id=?2 AND side=?3 AND price_u=?4 AND abs(ts-?5)<=1000 AND deleted_at IS NULL', [a.id, f.sym.id, f.side, f.price_u, f.ts]); if (r!.n) { same = true; break; } } if (same) { to = a.id; break; }
@@ -179,7 +179,7 @@ export async function guessAccounts(fills: Fill[]): Promise<Record<string, strin
 }
 /** Creates the accounts a file needs and remembers the broker name, so the next file finds them again. */
 export async function makeAccounts(m: Record<string, string>): Promise<Record<string, string>> {
-  const out = { ...m }, ch: Change[] = []; for (const [n, v] of Object.entries(m)) { if (v.startsWith('new:')) { const id = uid(); out[n] = id; ch.push({ t: 'accounts', id, set: { name: v.slice(4), external_id: n || null, created_at: Date.now() } }); } else if (n && !get().accounts.find(a => a.id === v)?.external_id && Object.values(m).filter(x => x === v).length === 1) ch.push({ t: 'accounts', id: v, set: { external_id: n } }); }
+  const out = { ...m }, ch: Change[] = []; for (const [n, v] of Object.entries(m)) { if (v.startsWith('new:')) { const id = uid(); out[n] = id; ch.push({ t: 'accounts', id, set: { name: v.slice(4), external_id: n || null, created_at: Date.now(), ...(isSim(n) && { type: 'demo' }) } }); } else if (n && !get().accounts.find(a => a.id === v)?.external_id && Object.values(m).filter(x => x === v).length === 1) ch.push({ t: 'accounts', id: v, set: { external_id: n } }); }
   if (ch.length) { await mutate('Account recognised from file', ch); await refresh(['accounts']); } return out;
 }
 const bestAccount = (): string => get().s.importAccount || (get().accounts.filter(a => !a.archived).length === 1 ? get().accounts.find(a => !a.archived)!.id : '');
@@ -188,8 +188,8 @@ export async function autoPerformance(name: string, by: Uint8Array<ArrayBuffer>)
 /** Imports a trade file without questions. Only a known, saved or unmistakable format passes, everything else waits for the user. */
 export async function importTrades(name: string, by: Uint8Array<ArrayBuffer>): Promise<Got> {
   const { grid } = await readGrid(name, by), auto = mapFor(grid), [sv] = await q('SELECT mapping FROM import_mappings WHERE header_sig=?1 ORDER BY created_at DESC', [headerSig(grid, auto)]); if (!sv && !clear(grid, auto)) throw Error('This format needs a mapping. Open it in Data Center once and save the mapping.');
-  let m: Mapping = sv ? JSON.parse(sv.mapping) : auto; const p = await plan(name, by, grid, m, {}, false); if (!p.parsed.fills.length && p.parsed.errors.length) throw Error('No trades could be read in this file.'); if (p.unknown.length) throw Error(`Unknown instruments: ${p.unknown.join(', ')}`);
-  if (m.kind === 'tradovate-performance') { const z = await matchZone(p.parsed.fills.map(f => ({ contract: f.sym.id, ts: f.ts, price: fromU(f.price_u) })), m.tz); if (z && z.tz !== m.tz) m = { ...m, tz: z.tz }; }
+  let m: Mapping = sv ? JSON.parse(sv.mapping) : auto; const p = await plan(name, by, grid, m, {}, false); if (p.parsed.stop) throw Error(p.parsed.stop); if (!p.parsed.fills.length && p.parsed.errors.length) throw Error('No trades could be read in this file.'); if (p.unknown.length) throw Error(`Unknown instruments: ${p.unknown.join(', ')}`);
+  if (m.kind === 'tradovate-performance' || isSierra(grid[m.header])) { const z = await matchZone(p.parsed.fills.map(f => ({ contract: f.sym.id, ts: f.ts, price: fromU(f.price_u) })), m.tz); if (z && z.tz !== m.tz) m = { ...m, tz: z.tz }; }
   const acc = await guessAccounts(p.parsed.fills); if (p.accounts.some(a => !acc[a])) throw Error('Choose the account for new trades in Data Center, Trade imports'); const seen = await plan(name, by, grid, m, acc, false); /* Nothing new: no account is created for it either. */ if (seen.dup.every(Boolean)) return { trades: 0, fills: 0, ids: [], import: '' }; return commit(await plan(name, by, grid, m, await makeAccounts(acc), false));
 }
 /** Looks for new Performance files in Downloads. The files themselves are only read, never moved or changed. */
