@@ -9,7 +9,7 @@ const hash = (x: number, y = 0): number => fr(sin(x * 127.1 + y * 311.7) * 43758
 export const FIELDS: Record<string, Field> = {
   folds: (x, y) => { const w = noise(x * .7 + 3, y * .6 + 1) + .5 * noise(x * 1.3 + 9, y * 1.1), p = x * .62 + y * .5 + w * .95 + .35, i = floor(p), f = p - i; return sat(.04 + .2 * hash(i + 4) + (.42 + .4 * hash(i + 11)) * f ** 2.2 * ss(-1.9, .9, x + y * .4)); },
   slant: (x, y) => { const q = x + y * .2126, e = [-1.18, -.62, -.22, .3, .52, 1.12], n = e.findIndex(k => q < k), i = n < 0 ? 6 : n, a = i ? e[i - 1]! : -1.8, b = e[i] ?? 1.9, u = (q - a) / (b - a), v = (y + 1) / 2, T: [number, number][] = [[.05, .2], [.3, .06], [.12, .46], [.62, .16], [.34, .96], [.22, .5], [.5, .1]], [c, d] = T[i]!; return sat(mix(c, d, ss(0, 1, v)) + .07 * (u - .5)); },
-  arcs: (x, y) => { const r1 = hypot(x + .5, y - 1.25), r2 = hypot(x - 1.75, y + 1.15), two = r2 < 1.72, r = two ? r2 : r1, w = two ? .43 : .4, i = floor(r / w), f = r / w - i, a = two ? atan2(y + 1.15, 1.75 - x) / (PI / 2) : atan2(1.25 - y, x + .5) / PI, T = two ? [.98, .6, .34, .16] : [.86, .5, .2, .38, .12, .06, .04, .04, .04]; return sat((T[i] ?? .04) * mix(1.1, .55, two ? sat(a) : abs(a - .4) * 1.5) + .05 * f); },
+  arcs: (x, y) => { x = -x; const r1 = hypot(x + .5, y - 1.25), r2 = hypot(x - 1.75, y + 1.15), two = r2 < 1.72, r = two ? r2 : r1, w = two ? .43 : .4, i = floor(r / w), f = r / w - i, a = two ? atan2(y + 1.15, 1.75 - x) / (PI / 2) : atan2(1.25 - y, x + .5) / PI, T = two ? [.98, .6, .34, .16] : [.86, .5, .2, .38, .12, .06, .04, .04, .04]; return sat((T[i] ?? .04) * mix(1.1, .55, two ? sat(a) : abs(a - .4) * 1.5) + .05 * f); },
   disc: (x, y) => { const cx = .32, cy = .06, r = hypot(x - cx, y - cy) / .84, d = ((x - cx) * .55 + (y - cy) * .83) / .84; if (r < 1) return sat(.52 + .5 * d - .12 * sqrt(max(0, 1 - r * r))); return sat(.2 - .15 * ((x - cx) * .5 + (y - cy) * .7) + .05 * (noise(x * .8, y * .8) - .5)); },
   pleats: (x, y) => { const w = .15, i = floor(x / w), f = x / w - i, X = x + (f - .5) * .85, d = hypot((X - .45) * .8, (y - .35) * .95 + .25 * sin(X * 1.6)), v = .9 * (1 - ss(0, 1.35, d)) + .1 * noise(X, y + 3); return sat(.05 + v * mix(1, .72, f) - .02 * (i & 1)); },
 };
@@ -37,11 +37,9 @@ export function tones(full: C3[], quiet = 0): C3[] { const r = full.map((c, i) =
 const LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i)); let SEED = 1;
 const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + .5) / 16);
 /** Rows y0 to y1 of one composition. Two neighbouring tones meet in a fixed 4 by 4 pattern, which hides the steps. The top stays quiet, the title and the filters stand there without a box. */
-/** Behind a whole wide window the picture starts further in, so the menu on the left stands on it as well and not on its empty edge. -1 is the left side, 1 the right. */
-export const near = (u: number, full: boolean, k = .7): number => full ? 1 - (1 - u) * k : u;
-export function rows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[], full = false): void {
+export function rows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[]): void {
   const f = FIELDS[k] ?? FIELDS['folds']!, a = w / h, z = a < 1 ? 1.25 : 1;
-  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const v = f(near((x + .5) / w * 2 - 1, full && k !== 'disc') * a * z + (a < 1 ? .2 : 0), ((y + .5) / h * 2 - 1) * (a < 1 ? 1.1 : 1)), t = v * mix(.35, 1, ss(.03, .24, (y + .5) / h)) * STEPS, i = floor(t), c = T[min(STEPS, i + (t - i > B[(y & 3) * 4 + (x & 3)]! ? 1 : 0))]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
+  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const v = f(((x + .5) / w * 2 - 1) * a * z + (a < 1 ? .2 : 0), ((y + .5) / h * 2 - 1) * (a < 1 ? 1.1 : 1)), t = v * mix(.35, 1, ss(.03, .24, (y + .5) / h)) * STEPS, i = floor(t), c = T[min(STEPS, i + (t - i > B[(y & 3) * 4 + (x & 3)]! ? 1 : 0))]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
 }
 /** Limits how bright (dark themes) or how dark (light themes) a gradient may get, so that text on it stays readable. Colours that are quiet enough stay exactly as they are, and light that is held back gains colour, so it does not turn grey. The top is held back further, titles stand there without a box. A little grain is drawn at full sharpness. */
 export function grade(o: Uint8ClampedArray, w: number, h: number, y0: number, y1: number, light: boolean, grain = 7): void {

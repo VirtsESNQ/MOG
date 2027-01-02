@@ -1,4 +1,4 @@
-import { type C3, blend, fine, near, ss } from './colour.ts';
+import { type C3, blend, fine, ss } from './colour.ts';
 /** Glowing edges for the background, drawn by the app itself. A shape says how far a point is from its edge: below 0 is the lit side, above 0 the quiet one, where the menu and the titles stand. The theme brings six colours along that way. */
 const { hypot, sin, atan2, sqrt } = Math;
 export const SHAPES: Record<string, (x: number, y: number) => number> = {
@@ -7,7 +7,7 @@ export const SHAPES: Record<string, (x: number, y: number) => number> = {
   horizon: (x, y) => (hypot(x - .75, y - 3) - 2.68) / (.62 + .16 * x),
   ribbon: (x, y) => { const u = x * .92 + y * .38 - .62 - .16 * sin(y * 2.1), h = .46 + .2 * y; return (sqrt(u * u + .02) - h) / .62; },
   drape: (x, y) => { const u = x * .8 + y * .34, v = y * .8 - x * .3; return .16 + .62 * sin(u * 2.5 + 1.15 * sin(v * 1.5 + .4) + 2.5) + .9 * ss(-.3, -1.6, x); },
-  fan: (x, y) => (-.98 - atan2(y - 1.7, x + .75)) * -1.5 * (hypot(x + .75, y - 1.7) * .22 + .55),
+  fan: (x, y) => (-.98 - atan2(y - 1.7, 1.2 - x)) * -1.5 * (hypot(x - 1.2, y - 1.7) * .22 + .55),
 };
 export const GLOWS: [string, string][] = [['crest', 'Crest'], ['tide', 'Tide'], ['horizon', 'Horizon'], ['ribbon', 'Ribbon'], ['drape', 'Drape'], ['fan', 'Fan']];
 /** Far, middle and hot on the lit side, the light of the edge, the second colour behind it, the quiet ground. */
@@ -19,7 +19,7 @@ export const LIGHTS: Record<string, string> = {
 const AT = [-1.25, -.55, -.16, 0, .09, .34], LO = -1.4, HI = .5, N = 1024;
 /** The way across the edge as a row of finished colours. */
 export const glowTones = (id: string, turn = 0): C3[] => blend(LIGHTS[id] ?? LIGHTS['mog']!, turn, AT, LO, HI, N);
-export function glowRows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[], full = false): void {
+export function glowRows(o: Uint8ClampedArray, k: string, w: number, h: number, y0: number, y1: number, T: C3[]): void {
   const f = SHAPES[k] ?? SHAPES['crest']!, a = w / h, tall = a < 1;
-  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const X = tall ? ((x + .5) / w * 2 - 1) * .95 + .35 : near((x + .5) / w * 2 - 1, full, k === 'tide' ? .36 : k === 'ribbon' ? .56 : .5) * a, Y = (y + .5) / h * 2 - 1, d = f(X, Y) + .14 * (fine(X * .9 + 5, Y * .9 + 2) - .5), i = Math.round((d - LO) / (HI - LO) * N), c = T[i < 0 ? 0 : i > N ? N : i]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
+  for (let y = y0; y < y1; y++) for (let x = 0; x < w; x++) { const X = tall ? ((x + .5) / w * 2 - 1) * .95 + .35 : ((x + .5) / w * 2 - 1) * a, Y = (y + .5) / h * 2 - 1, d = f(X, Y) + .14 * (fine(X * .9 + 5, Y * .9 + 2) - .5), i = Math.round((d - LO) / (HI - LO) * N), c = T[i < 0 ? 0 : i > N ? N : i]!, q = (y * w + x) * 4; o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 255; }
 }
